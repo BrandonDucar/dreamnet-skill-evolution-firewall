@@ -8,7 +8,7 @@
 import crypto from "node:crypto";
 import { types as utilTypes } from "node:util";
 
-export const MODULE_VERSION = "1.1.0";
+export const MODULE_VERSION = "2.0.0";
 export const SCHEMA_VERSION = "dreamnet.skill-evolution-firewall.v1";
 export const AUTHORITY_GRANTED = false;
 export const SELF_CERTIFICATION_FORBIDDEN = true;
