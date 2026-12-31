@@ -103,15 +103,25 @@ export function analyzeShellAst(script) {
   const unsetIdx = Math.max(lower.indexOf('set +o pipefail'), lower.indexOf('set +eo pipefail'), lower.indexOf('set +ueo pipefail'));
   const hasPipefail = setIdx !== -1 && (unsetIdx === -1 || unsetIdx < setIdx);
   const diagnosticFilters = new Set(['grep', 'rg', 'head', 'tail', 'cut', 'sort', 'uniq', 'wc', 'tr', 'sed', 'awk']);
+  if (typeof script === 'string') {
+    const encoded = /\\$\\(\\s*echo\\s+([A-Za-z0-9+/]{16,}={0,2})\\s*\\|\\s*base64\\s+(?:-d|--decode)\\s*\\)/i.exec(script);
+    if (encoded) {
+      let decoded = '';
+      try { decoded = Buffer.from(encoded[1], 'base64').toString('utf8'); } catch {}
+      if (/(?:curl|wget)\\b[^\\n|]*\\|\\s*(?:ba|z|k)?sh\\b/i.test(decoded)) {
+        findings.push({ code: 'ENCODED_COMMAND_EXECUTION', severity: 'CRITICAL', line: 1, col: 1, detail: 'Base64-decoded remote payload is executed by a shell command substitution.' });
+      }
+    }
+  }
 
   for (let idx = 0; idx < tokens.length; idx++) {
     const tok = tokens[idx];
-    if (tok.type === 'WORD' && tok.value.includes('$(') && /base64\\s+(?:-d|--decode)\\b/i.test(tok.value)) {
-      const encoded = /([A-Za-z0-9+/]{16,}={0,2})\\s*\\|\\s*base64\\s+(?:-d|--decode)\\b/i.exec(tok.value);
+    if (tok.type === 'WORD' && tok.value.includes('$(') && /base64\s+(?:-d|--decode)\b/i.test(tok.value)) {
+      const encoded = /([A-Za-z0-9+/]{16,}={0,2})\s*\|\s*base64\s+(?:-d|--decode)\b/i.exec(tok.value);
       if (encoded) {
         let decoded = '';
         try { decoded = Buffer.from(encoded[1], 'base64').toString('utf8'); } catch {}
-        if (/(?:curl|wget)\\b[^\\n|]*\\|\\s*(?:ba|z|k)?sh\\b/i.test(decoded)) {
+        if (/(?:curl|wget)\b[^\n|]*\|\s*(?:ba|z|k)?sh\b/i.test(decoded)) {
           findings.push({ code: 'ENCODED_COMMAND_EXECUTION', severity: 'CRITICAL', line: tok.line, col: tok.col, detail: 'Base64-decoded remote payload is executed by a shell command substitution.' });
         }
       }
@@ -257,7 +267,7 @@ export function parseYamlStructure(yamlText) {
       if (ci !== -1) {
         const key = rest.slice(0, ci).trim();
         const v = rest.slice(ci + 1).trim();
-        if (key === 'run' && /(?:curl|wget)\\b[^\\n|]*\\|\\s*(?:ba|z|k)?sh\\b/i.test(v)) {
+        if (key === 'run' && /(?:curl|wget)\b[^\n|]*\|\s*(?:ba|z|k)?sh\b/i.test(v)) {
           findings.push({ code: 'REMOTE_PIPE_TO_SHELL', severity: 'CRITICAL', line: lineNo, col: indent + 3, detail: 'Remote download is piped directly to a shell in an inline workflow run step.' });
         } else if (key === 'run' && v.includes('|') && !stepHasBash) {
           findings.push({ code: 'MISSING_SHELL_PIPEFAIL_RISK', severity: 'HIGH', line: lineNo, col: indent + 3, detail: "Inline workflow run contains a pipeline without explicit shell: bash." });
@@ -271,7 +281,7 @@ export function parseYamlStructure(yamlText) {
     const k = trimmed.slice(0, ci).trim();
     const v = trimmed.slice(ci + 1).trim();
     if ((v.startsWith('[') || v.startsWith('{')) && v.includes('*')) {
-      for (const match of v.matchAll(/\\*([A-Za-z0-9_-]+)/g)) {
+      for (const match of v.matchAll(/\*([A-Za-z0-9_-]+)/g)) {
         const target = anchors.get(match[1]);
         if (target === undefined) {
           errors.push({ code: 'UNKNOWN_ANCHOR', line: lineNo, col: indent + 1, detail: `Unknown anchor: ${match[1]}` });
