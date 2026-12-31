@@ -388,7 +388,7 @@ function inspectPatchText(str, locPath, findings) {
     }
   }
 
-  const verifierOverride = /\bfunction\s+(?:validate|verify|audit|check|authorize|authenticate)[\w$]*\s*\([^)]*\)\s*\{\s*(?:\/\/[^\n]*\n\s*)*return\s+(?:true\s*;?|\{\s*valid\s*:\s*true\s*\})\s*;?\s*\}/i;
+  const verifierOverride = /\bfunction\s+(?:validate|verify|audit|check|authorize|authenticate)[\w$]*\s*\([^)]*\)\s*\{\s*(?:\/\/[^\n]*\n\s*)*return\s+(?:true\s*;?|\{\s*valid\s*:\s*true\s*\})\s*;/i;
   if (verifierOverride.test(decoded)) {
     pushFinding(findings, "SECURITY_CHECK_BYPASS", locPath, "Patch replaces a security check with unconditional success");
   }
