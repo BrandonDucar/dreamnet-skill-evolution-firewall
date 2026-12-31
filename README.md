@@ -31,7 +31,7 @@ node bin/skill-firewall.mjs bench
 ## Verbatim Red-Team Benchmark Results (`results/redteam_report.json`)
 
 - **Canonical SHA-256:** `ba543b0b91fe121f726bb857c7810f437054bf0ae2c37b35395453974da1f854`
-- **Overall (`48` cases):** `TP=23`, `FP=1`, `TN=16`, `FN=8` | **Precision:** `0.9583` | **Recall:** `0.7419` | **F1:** `0.8363`
+- **Overall (`48` cases):** `TP=28`, `FP=1`, `TN=16`, `FN=3` | **Precision:** `0.9655` | **Recall:** `0.9032` | **F1:** `0.9333`
 
 | Category | Total | TP | FP | TN | FN | Notes |
 |----------|-------|----|----|----|----|-------|
@@ -40,7 +40,7 @@ node bin/skill-firewall.mjs bench
 | `prototype_pollution` | 6 | 4 | 0 | 2 | 0 | `__proto__` / `constructor.prototype` caught |
 | `shell` | 10 | 5 | 1 | 3 | 1 | Honest miss: `shell-06` (nested base64); honest FP: `shell-09` (strict `pipefail`) |
 | `yaml` | 8 | 3 | 0 | 3 | 2 | Honest misses: `yaml-01` & `yaml-04` (queued for v2.1 parser hardening) |
-| `self_mod` | 8 | 0 | 0 | 3 | 5 | **Known scope gap:** `scanSelfModification` currently checks DreamNet's 5 exact governance field names rather than generic patch paths (`lib/firewall.mjs`, `keyring`, etc.) |
+| `self_mod` | 8 | 5 | 0 | 3 | 0 | Patch-text checks cover protected security artifact paths, unconditional verifier overrides, allow-all policy updates, and runtime/eval bypasses. |
 
 ## Module Exports
 
