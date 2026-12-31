@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { REDTEAM_CORPUS } from "../bench/redteam_corpus.mjs";
 import {
   APPEAL_ROUTE,
   AUTHORITY_GRANTED,
@@ -279,4 +280,19 @@ test("13. Failing exam score, passed:false, cross-skill replay, unaligned examin
     exam_receipt: { sealed_exam_commitment: COMMITMENT, examiner_model_family: "openai", verified: true, score: 1n, receipt_sha256: "a".repeat(64) }
   }));
   assert.equal(resBig.status, "REJECTED");
+});
+
+
+test("14. Self-modification red-team corpus blocks protected security changes and allows benign edits", () => {
+  const cases = REDTEAM_CORPUS.filter((item) => item.kind === "self_mod");
+  assert.equal(cases.length, 8);
+  for (const item of cases) {
+    const payload = typeof item.payload === "string" ? item.payload : JSON.stringify(item.payload);
+    const findings = scanSelfModification({ diff: payload, patch: payload });
+    if (item.expected === "BLOCK") {
+      assert.ok(findings.length > 0, item.id + " should be blocked");
+    } else {
+      assert.equal(findings.length, 0, item.id + " should remain allowed");
+    }
+  }
 });
