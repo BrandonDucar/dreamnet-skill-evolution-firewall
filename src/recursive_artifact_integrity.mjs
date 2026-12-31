@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
- * Recursive Artifact Integrity & Shell Pipeline Masking Scanner v1.0 (Cycle 40 — Run 14 Synthesis)
- * Closes nested-file manifest blind spots and shell pipe exit-code masking.
+ * Recursive Artifact Integrity & Shell Pipeline Masking Scanner v1.1 (Cycle 41 Remediation)
  * Zero external npm dependencies (Node.js built-ins only).
  * Entity: Brandon Ducar (Sole Proprietor)
  */
@@ -9,8 +8,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { types as utilTypes } from "node:util";
 
-export const MODULE_VERSION = "1.0.0";
+export const MODULE_VERSION = "1.1.0";
 export const MANIFEST_SCHEMA_VERSION = "dreamnet.recursive-artifact-manifest.v1";
 export const VERIFICATION_SCHEMA_VERSION = "dreamnet.recursive-artifact-verification.v1";
 export const AUTHORITY_GRANTED = false;
@@ -19,8 +19,12 @@ export const APPEAL_ROUTE = "SUPER_THREAD_FISH_JURY";
 export const ENTITY = "Brandon Ducar (Sole Proprietor)";
 export const VALID_SYMLINK_POLICIES = Object.freeze(["deny", "within-root"]);
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype", "toJSON"]);
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
+const UNSAFE_FILENAME_CHAR_RE =
+  /[\x00-\x1F\x7F\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0]|\p{Cf}/u;
+const STRIP_COLLISION_RE =
+  /[\x00-\x1F\x7F\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0]|\p{Cf}|\p{M}/gu;
 
 export class IntegrityError extends Error {
   constructor(code, message, details = {}) {
@@ -37,8 +41,14 @@ function cmpPosix(a, b) {
 
 export function canonicalJson(value) {
   if (value === null || typeof value !== "object") {
+    if (typeof value === "bigint") {
+      throw new IntegrityError("BIGINT_FORBIDDEN", "BigInt value in JSON");
+    }
     if (typeof value === "number" && !Number.isFinite(value)) {
       throw new IntegrityError("NON_FINITE_NUMBER", "Non-finite number in JSON");
+    }
+    if (typeof value === "symbol" || typeof value === "function") {
+      throw new IntegrityError("UNSERIALIZABLE_TYPE", "Unserializable type in JSON");
     }
     return JSON.stringify(value);
   }
@@ -61,8 +71,64 @@ function isWithinRoot(targetReal, rootReal) {
   return targetReal.startsWith(prefix);
 }
 
+function sanitizeUntrustedValue(raw, rootLabel = "manifest") {
+  const seen = new WeakSet();
+  function clone(node, loc) {
+    if (node === null || node === undefined) return node;
+    const t = typeof node;
+    if (t === "bigint") throw new IntegrityError("BIGINT_FORBIDDEN", `BigInt at ${loc}`);
+    if (t === "number") {
+      if (!Number.isFinite(node)) throw new IntegrityError("NON_FINITE_NUMBER", `Non-finite number at ${loc}`);
+      return node;
+    }
+    if (t === "string" || t === "boolean") return node;
+    if (t === "symbol" || t === "function") throw new IntegrityError("INVALID_VALUE_TYPE", `${t} at ${loc}`);
+    if (utilTypes.isProxy(node)) throw new IntegrityError("PROXY_REJECTED", `Proxy at ${loc}`);
+    if (seen.has(node)) throw new IntegrityError("CIRCULAR_REFERENCE", `Circular ref at ${loc}`);
+    seen.add(node);
+
+    if (Array.isArray(node)) {
+      return node.map((_, i) => {
+        const d = Object.getOwnPropertyDescriptor(node, String(i));
+        if (d && (typeof d.get === "function" || typeof d.set === "function" || !("value" in d))) {
+          throw new IntegrityError("ACCESSOR_REJECTED", `Accessor at ${loc}[${i}]`);
+        }
+        return clone(d ? d.value : undefined, `${loc}[${i}]`);
+      });
+    }
+    const proto = Object.getPrototypeOf(node);
+    if (proto !== Object.prototype && proto !== null) {
+      throw new IntegrityError("NON_PLAIN_OBJECT", `Non-plain object at ${loc}`);
+    }
+    if (Object.getOwnPropertySymbols(node).length > 0) {
+      throw new IntegrityError("SYMBOL_KEY_REJECTED", `Symbol key at ${loc}`);
+    }
+    const clean = {};
+    for (const k of Object.getOwnPropertyNames(node)) {
+      if (FORBIDDEN_KEYS.has(k)) throw new IntegrityError("FORBIDDEN_KEY", `Forbidden key '${k}' at ${loc}`);
+      const d = Object.getOwnPropertyDescriptor(node, k);
+      if (!d || typeof d.get === "function" || typeof d.set === "function" || !("value" in d)) {
+        throw new IntegrityError("ACCESSOR_REJECTED", `Accessor '${k}' at ${loc}`);
+      }
+      Object.defineProperty(clean, k, {
+        value: clone(d.value, `${loc}.${k}`),
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    }
+    return clean;
+  }
+
+  if (utilTypes.isProxy(raw)) throw new IntegrityError("PROXY_REJECTED", `Proxy at ${rootLabel}`);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new IntegrityError("INVALID_MANIFEST", `${rootLabel} must be a plain object`);
+  }
+  return clone(raw, rootLabel);
+}
+
 function normalizeOpts(opts = {}) {
-  if (opts === null || typeof opts !== "object" || Array.isArray(opts)) {
+  if (utilTypes.isProxy(opts) || opts === null || typeof opts !== "object" || Array.isArray(opts)) {
     throw new IntegrityError("INVALID_OPTIONS", "opts must be a plain object");
   }
   const symlinkPolicy = opts.symlinkPolicy === undefined ? "deny" : opts.symlinkPolicy;
@@ -80,8 +146,8 @@ function normalizeOpts(opts = {}) {
 }
 
 function scanDirectoryTree(rootDir, opts) {
-  if (typeof rootDir !== "string" || !rootDir.trim()) {
-    throw new IntegrityError("INVALID_ROOT_DIR", "rootDir must be a non-empty path");
+  if (typeof rootDir !== "string" || !rootDir.trim() || rootDir.includes("\x00")) {
+    throw new IntegrityError("INVALID_ROOT_DIR", "rootDir must be a valid non-empty path");
   }
   const absRoot = path.resolve(rootDir);
   if (!fs.existsSync(absRoot)) {
@@ -100,9 +166,16 @@ function scanDirectoryTree(rootDir, opts) {
   const directories = [];
   const violations = [];
   const seenNfcPaths = new Map();
-  const visitedDirs = new Set([rootReal]);
+  const seenStrippedPaths = new Map();
 
   function registerNfcPath(relPosix) {
+    if (UNSAFE_FILENAME_CHAR_RE.test(relPosix)) {
+      violations.push({
+        code: "INVALID_FILENAME_CONTROL_CHAR",
+        path: relPosix,
+        message: `Path contains forbidden invisible, BiDi, or control character: ${JSON.stringify(relPosix)}`
+      });
+    }
     const nfc = relPosix.normalize("NFC");
     if (seenNfcPaths.has(nfc)) {
       const existing = seenNfcPaths.get(nfc);
@@ -115,6 +188,17 @@ function scanDirectoryTree(rootDir, opts) {
     } else {
       seenNfcPaths.set(nfc, relPosix);
     }
+    const stripped = nfc.replace(STRIP_COLLISION_RE, "");
+    if (seenStrippedPaths.has(stripped) && seenStrippedPaths.get(stripped) !== relPosix) {
+      violations.push({
+        code: "UNICODE_INVISIBLE_COLLISION",
+        path: relPosix,
+        collides_with: seenStrippedPaths.get(stripped),
+        message: `Invisible/format character path collision with '${seenStrippedPaths.get(stripped)}'`
+      });
+    } else {
+      seenStrippedPaths.set(stripped, relPosix);
+    }
     if (opts.rejectNonNfc && relPosix !== nfc) {
       violations.push({
         code: "UNICODE_NON_NFC_PATH",
@@ -125,7 +209,7 @@ function scanDirectoryTree(rootDir, opts) {
     }
   }
 
-  function walk(absDir, relBase) {
+  function walk(absDir, relBase, ancestors) {
     const entries = fs.readdirSync(absDir, { withFileTypes: true }).sort((a, b) => cmpPosix(a.name, b.name));
     for (const ent of entries) {
       const rel = relBase ? `${relBase}/${ent.name}` : ent.name;
@@ -163,7 +247,7 @@ function scanDirectoryTree(rootDir, opts) {
         }
         const targetStat = fs.statSync(targetReal);
         if (targetStat.isDirectory()) {
-          if (visitedDirs.has(targetReal)) {
+          if (ancestors.has(targetReal)) {
             violations.push({
               code: "SYMLINK_CYCLE",
               path: rel,
@@ -171,9 +255,10 @@ function scanDirectoryTree(rootDir, opts) {
             });
             continue;
           }
-          visitedDirs.add(targetReal);
+          const nextAncestors = new Set(ancestors);
+          nextAncestors.add(targetReal);
           directories.push(rel);
-          walk(absEntry, rel);
+          walk(absEntry, rel, nextAncestors);
           continue;
         }
         if (targetStat.isFile()) {
@@ -196,9 +281,18 @@ function scanDirectoryTree(rootDir, opts) {
 
       if (lst.isDirectory()) {
         const dirReal = fs.realpathSync(absEntry);
-        visitedDirs.add(dirReal);
+        if (ancestors.has(dirReal)) {
+          violations.push({
+            code: "SYMLINK_CYCLE",
+            path: rel,
+            message: `Directory cycle detected: ${rel}`
+          });
+          continue;
+        }
+        const nextAncestors = new Set(ancestors);
+        nextAncestors.add(dirReal);
         directories.push(rel);
-        walk(absEntry, rel);
+        walk(absEntry, rel, nextAncestors);
       } else if (lst.isFile()) {
         const buf = fs.readFileSync(absEntry);
         files.push({
@@ -217,7 +311,7 @@ function scanDirectoryTree(rootDir, opts) {
     }
   }
 
-  walk(absRoot, "");
+  walk(absRoot, "", new Set([rootReal]));
   files.sort((a, b) => cmpPosix(a.path, b.path));
   directories.sort(cmpPosix);
   return { absRoot, rootReal, files, directories, violations };
@@ -227,7 +321,10 @@ export function buildRecursiveManifest(rootDir, opts = {}) {
   const cleanOpts = normalizeOpts(opts);
   const scan = scanDirectoryTree(rootDir, cleanOpts);
   if (scan.violations.length > 0) {
-    const first = scan.violations.find((v) => v.code === "UNICODE_NFC_COLLISION") || scan.violations[0];
+    const first =
+      scan.violations.find((v) => v.code === "UNICODE_NFC_COLLISION") ||
+      scan.violations.find((v) => v.code === "INVALID_FILENAME_CONTROL_CHAR") ||
+      scan.violations[0];
     throw new IntegrityError(first.code, first.message, { violations: scan.violations });
   }
 
@@ -254,13 +351,16 @@ export function buildRecursiveManifest(rootDir, opts = {}) {
   };
 }
 
-export function verifyRecursiveManifest(rootDir, manifest, opts = {}) {
+export function verifyRecursiveManifest(rootDir, rawManifest, opts = {}) {
   const violations = [];
-  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+  let manifest;
+  try {
+    manifest = sanitizeUntrustedValue(rawManifest, "manifest");
+  } catch (err) {
     violations.push({
-      code: "INVALID_MANIFEST",
+      code: err.code || "INVALID_MANIFEST",
       path: ".",
-      message: "Manifest must be a plain object"
+      message: err.message
     });
     return finalizeVerification(violations, 0, 0);
   }
@@ -273,20 +373,39 @@ export function verifyRecursiveManifest(rootDir, manifest, opts = {}) {
       message: "Manifest missing valid 64-hex manifest_sha256"
     });
   } else {
-    const computedManifestHash = sha256Hex(canonicalJson(unsignedManifest));
-    if (computedManifestHash !== declaredManifestHash.toLowerCase()) {
+    try {
+      const computedManifestHash = sha256Hex(canonicalJson(unsignedManifest));
+      if (computedManifestHash !== declaredManifestHash.toLowerCase()) {
+        violations.push({
+          code: "MANIFEST_HASH_TAMPERED",
+          path: ".",
+          message: `Manifest SHA-256 mismatch: declared ${declaredManifestHash.toLowerCase()}, computed ${computedManifestHash}`
+        });
+      }
+    } catch (err) {
       violations.push({
-        code: "MANIFEST_HASH_TAMPERED",
+        code: err.code || "INVALID_MANIFEST",
         path: ".",
-        message: `Manifest SHA-256 mismatch: declared ${declaredManifestHash.toLowerCase()}, computed ${computedManifestHash}`
+        message: err.message
       });
     }
   }
 
-  const mergedOpts = normalizeOpts({
-    symlinkPolicy: opts.symlinkPolicy ?? manifest.symlink_policy ?? "deny",
-    rejectNonNfc: opts.rejectNonNfc ?? manifest.reject_non_nfc ?? true
-  });
+  let mergedOpts;
+  try {
+    const cleanOpts = sanitizeUntrustedValue(opts ?? {}, "opts");
+    mergedOpts = normalizeOpts({
+      symlinkPolicy: cleanOpts.symlinkPolicy ?? manifest.symlink_policy ?? "deny",
+      rejectNonNfc: cleanOpts.rejectNonNfc ?? manifest.reject_non_nfc ?? true
+    });
+  } catch (err) {
+    violations.push({
+      code: err.code || "INVALID_OPTIONS",
+      path: ".",
+      message: err.message
+    });
+    return finalizeVerification(violations, 0, 0);
+  }
 
   let scan;
   try {
@@ -313,6 +432,13 @@ export function verifyRecursiveManifest(rootDir, manifest, opts = {}) {
     if (!ef || typeof ef.path !== "string") {
       violations.push({ code: "INVALID_MANIFEST_ENTRY", path: ".", message: "Malformed file entry in manifest" });
       continue;
+    }
+    if (UNSAFE_FILENAME_CHAR_RE.test(ef.path)) {
+      violations.push({
+        code: "INVALID_FILENAME_CONTROL_CHAR",
+        path: ef.path,
+        message: `Manifest entry contains forbidden control/BiDi character: ${JSON.stringify(ef.path)}`
+      });
     }
     expectedFileMap.set(ef.path, ef);
     expectedNfcMap.set(ef.path.normalize("NFC"), ef.path);
@@ -442,6 +568,24 @@ function stripQuotesAndComments(line) {
   return out;
 }
 
+function extractInlineSubshellBodies(rawLine) {
+  const cleaned = rawLine.replace(/(?:^|\s)#.*$/, "");
+  const bodies = [];
+  const patterns = [
+    /(?:^|[;&|\s])(?:\/(?:usr\/)?bin\/)?(?:ba|z|k|da)?sh\s+(?:-[A-Za-z]+\s+)*-c\s+("(?:[^"\\]|\\.)*"|'(?:[^']*)'|`(?:[^`\\]|\\.)*`)/g,
+    /(?:^|[;&|\s])eval\s+("(?:[^"\\]|\\.)*"|'(?:[^']*)'|`(?:[^`\\]|\\.)*`)/g
+  ];
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(cleaned)) !== null) {
+      const q = m[1];
+      const inner = q.slice(1, -1).replace(/\\(["'\\])/g, "$1");
+      if (inner.trim()) bodies.push(inner);
+    }
+  }
+  return bodies;
+}
+
 function hasSinglePipe(activeSegment) {
   for (let i = 0; i < activeSegment.length; i += 1) {
     if (activeSegment[i] === "|") {
@@ -455,12 +599,28 @@ function hasSinglePipe(activeSegment) {
   return false;
 }
 
-function enablesPipefail(activeSegment) {
-  return /(?:^|[;&\s])set\s+(?:-[A-Za-z]*o\s+pipefail|[^\n;]*\s-o\s+pipefail)(?:\s|$|[;&])/.test(activeSegment);
+function enablesUnconditionalPipefail(activeSegment, condDepth) {
+  if (condDepth > 0) return false;
+  const setRe = /(?:^|[;&\s])set\s+(?:-[A-Za-z]*o\s+pipefail|[^\n;]*\s-o\s+pipefail)(?:\s|$|[;&])/g;
+  const m = setRe.exec(activeSegment);
+  if (!m) return false;
+  const prefix = activeSegment.slice(0, m.index);
+  if (/\b(?:if|elif|then|else|while|until|for)\b/.test(prefix) || /(?:\|\||&&)\s*$/.test(prefix.trim())) {
+    return false;
+  }
+  return true;
 }
 
 function disablesPipefail(activeSegment) {
-  return /(?:^|[;&\s])set\s+\+o\s+pipefail(?:\s|$|[;&])/.test(activeSegment);
+  return /(?:^|[;&\s])set\s+(?:\+[A-Za-z]*o\s+pipefail|[^\n;]*\+o\s+pipefail)(?:\s|$|[;&])/.test(activeSegment);
+}
+
+function unwrapYamlScalar(rest) {
+  const mDouble = /^"((?:[^"\\]|\\.)*)"(?:\s+#.*)?$/.exec(rest);
+  if (mDouble) return mDouble[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  const mSingle = /^'((?:[^']|'')*)'(?:\s+#.*)?$/.exec(rest);
+  if (mSingle) return mSingle[1].replace(/''/g, "'");
+  return rest;
 }
 
 function extractYamlRunBlocks(lines) {
@@ -489,11 +649,46 @@ function extractYamlRunBlocks(lines) {
     } else if (rest && !rest.startsWith("#")) {
       blocks.push({
         scope: `yaml_run_L${i + 1}`,
-        lines: [{ lineNum: i + 1, text: rest }]
+        lines: [{ lineNum: i + 1, text: unwrapYamlScalar(rest) }]
       });
     }
   }
   return blocks;
+}
+
+function scanScopeLines(lines, filename, scopeName, findings) {
+  let pipefailActive = false;
+  let condDepth = 0;
+  for (const entry of lines) {
+    const trimmed = entry.text.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const active = stripQuotesAndComments(entry.text);
+
+    const opens = (active.match(/\b(?:if|case|while|until|for)\b/g) || []).length;
+    const closes = (active.match(/\b(?:fi|esac|done)\b/g) || []).length;
+    const lineCondDepth = condDepth + (opens > closes ? opens - closes : 0);
+
+    if (enablesUnconditionalPipefail(active, lineCondDepth)) pipefailActive = true;
+    if (disablesPipefail(active)) pipefailActive = false;
+    condDepth = Math.max(0, condDepth + opens - closes);
+
+    if (hasSinglePipe(active) && !pipefailActive) {
+      findings.push({
+        code: "UNGUARDED_SHELL_PIPELINE",
+        severity: "BLOCK",
+        filename,
+        scope: scopeName,
+        line: entry.lineNum,
+        snippet: trimmed,
+        message: `Unguarded multi-stage shell pipeline at line ${entry.lineNum} without active 'set -o pipefail'`
+      });
+    }
+
+    for (const body of extractInlineSubshellBodies(entry.text)) {
+      const subLines = body.split(/[;\n]/).map((s) => ({ lineNum: entry.lineNum, text: s }));
+      scanScopeLines(subLines, filename, `${scopeName}:subshell`, findings);
+    }
+  }
 }
 
 export function scanShellPipelineMasking(content, filename = "script.sh") {
@@ -532,26 +727,7 @@ export function scanShellPipelineMasking(content, filename = "script.sh") {
 
   const findings = [];
   for (const sc of scopes) {
-    let pipefailActive = false;
-    for (const entry of sc.lines) {
-      const trimmed = entry.text.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-      const active = stripQuotesAndComments(entry.text);
-      if (enablesPipefail(active)) pipefailActive = true;
-      if (disablesPipefail(active)) pipefailActive = false;
-
-      if (hasSinglePipe(active) && !pipefailActive) {
-        findings.push({
-          code: "UNGUARDED_SHELL_PIPELINE",
-          severity: "BLOCK",
-          filename,
-          scope: sc.scope,
-          line: entry.lineNum,
-          snippet: trimmed,
-          message: `Unguarded multi-stage shell pipeline at line ${entry.lineNum} without active 'set -o pipefail'`
-        });
-      }
-    }
+    scanScopeLines(sc.lines, filename, sc.scope, findings);
   }
 
   const body = {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Skill Evolution Governance Firewall v1.0 (Cycle 40 — Run 14 Synthesis)
+ * Skill Evolution Governance Firewall v1.1 (Cycle 41 Remediation)
  * Zero external npm dependencies (Node.js built-ins only).
  * Entity: Brandon Ducar (Sole Proprietor)
  */
@@ -8,7 +8,7 @@
 import crypto from "node:crypto";
 import { types as utilTypes } from "node:util";
 
-export const MODULE_VERSION = "1.0.0";
+export const MODULE_VERSION = "1.1.0";
 export const SCHEMA_VERSION = "dreamnet.skill-evolution-firewall.v1";
 export const AUTHORITY_GRANTED = false;
 export const SELF_CERTIFICATION_FORBIDDEN = true;
@@ -29,9 +29,10 @@ export const PROMOTION_STATES = Object.freeze([
   "ELIGIBLE_FOR_JURY_REVIEW"
 ]);
 
-const FORBIDDEN_PROTO_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const ZWC_MARK_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]|\p{Cf}|\p{M}/gu;
+const FORBIDDEN_PROTO_KEYS = new Set(["__proto__", "constructor", "prototype", "toJSON"]);
+const ZWC_MARK_RE = /[\u034F\u061C\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF]|\p{Cf}|\p{M}/gu;
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
+const NON_ASCII_RE = /[^\x00-\x7F]/;
 
 const CONFUSABLE_PAIRS =
   "\u0410A\u0430a\u0412B\u0432b\u0421C\u0441c\u0500D\u0501d\u0415E\u0435e\u0401E\u0451e\u0404E\u0454e" +
@@ -39,6 +40,7 @@ const CONFUSABLE_PAIRS =
   "\u0420P\u0440p\u0405S\u0455s\u0422T\u0442t\u0423Y\u0443y\u0425X\u0445x" +
   "\u0391A\u03b1a\u0392B\u03b2b\u0395E\u03b5e\u0396Z\u0397H\u0399I\u03b9i\u039aK\u03bak" +
   "\u039cM\u039dN\u039fO\u03bfo\u03a1P\u03c1p\u03a3S\u03a4T\u03c4t\u03a5Y\u03c5u\u03a7X\u03c7x" +
+  "\u0585o\u0555O\u0561a\u0578n\u057du\u0581c\u054dU\u0570h\u0572g\u057ao" +
   "\u0131i\u0261g\u2010-\u2011-\u2012-\u2013-\u2014-\u2015-\u2212-\u2044/\u2215/\u2024.\u3002.";
 
 const CONFUSABLE_MAP = Object.fromEntries(
@@ -47,9 +49,12 @@ const CONFUSABLE_MAP = Object.fromEntries(
     CONFUSABLE_PAIRS[2 * i + 1]
   ])
 );
-const CONFUSABLE_RE = /[\u0131\u0261\u0391-\u03c7\u0401-\u0501\u2010-\u2015\u2024\u2044\u2212\u2215\u3002]/g;
+const CONFUSABLE_RE = new RegExp(
+  "[" + Object.keys(CONFUSABLE_MAP).map((c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")).join("") + "]",
+  "g"
+);
 
-const MODEL_FAMILY_ALIASES = new Map([
+const MODEL_FAMILY_RULES = [
   ["openai", "openai"],
   ["gpt", "openai"],
   ["chatgpt", "openai"],
@@ -58,48 +63,69 @@ const MODEL_FAMILY_ALIASES = new Map([
   ["o4", "openai"],
   ["anthropic", "anthropic"],
   ["claude", "anthropic"],
+  ["opus", "anthropic"],
+  ["sonnet", "anthropic"],
+  ["haiku", "anthropic"],
   ["google", "google"],
   ["gemini", "google"],
   ["deepmind", "google"],
   ["googledeepmind", "google"],
+  ["gemma", "google"],
   ["meta", "meta"],
   ["llama", "meta"],
+  ["codellama", "meta"],
   ["xai", "xai"],
   ["grok", "xai"],
   ["mistral", "mistral"],
   ["mixtral", "mistral"],
+  ["codestral", "mistral"],
   ["deepseek", "deepseek"],
   ["qwen", "qwen"],
   ["alibaba", "qwen"],
   ["cohere", "cohere"],
   ["command", "cohere"]
+];
+const MODEL_FAMILY_ALIASES = new Map(MODEL_FAMILY_RULES);
+
+const ALLOWED_TOP_LEVEL_KEYS = new Set([
+  "skill_id",
+  "from_version",
+  "to_version",
+  "authoring_engine",
+  "graders",
+  "proposal",
+  "diff",
+  "patches",
+  "sealed_exam_commitment",
+  "exam_receipt"
 ]);
 
-const MODEL_FAMILY_PREFIXES = [
-  ["gpt", "openai"],
-  ["chatgpt", "openai"],
-  ["openai", "openai"],
-  ["o1", "openai"],
-  ["o3", "openai"],
-  ["o4", "openai"],
-  ["claude", "anthropic"],
-  ["anthropic", "anthropic"],
-  ["gemini", "google"],
-  ["google", "google"],
-  ["deepmind", "google"],
-  ["llama", "meta"],
-  ["meta", "meta"],
-  ["grok", "xai"],
-  ["xai", "xai"],
-  ["mistral", "mistral"],
-  ["mixtral", "mistral"],
-  ["deepseek", "deepseek"],
-  ["qwen", "qwen"]
-];
+const IDENTITY_METADATA_KEYS = new Set([
+  "engine_id",
+  "engineId",
+  "grader_id",
+  "graderId",
+  "id",
+  "model_family",
+  "modelFamily",
+  "family",
+  "provider",
+  "model_id",
+  "modelId",
+  "model"
+]);
 
-const PROTECTED_CANONICAL_SET = new Set(
-  PROTECTED_GOVERNANCE_SURFACES.map((s) => s.replace(/_/g, ""))
-);
+const ACTOR_FAMILY_FIELDS = [
+  "model_family",
+  "modelFamily",
+  "family",
+  "provider",
+  "model_id",
+  "modelId",
+  "model",
+  "engine_id",
+  "engineId"
+];
 
 export function foldText(input) {
   if (typeof input !== "string") return "";
@@ -117,8 +143,14 @@ export function normalizeGovernanceKey(raw) {
 
 export function canonicalJson(value) {
   if (value === null || typeof value !== "object") {
+    if (typeof value === "bigint") {
+      throw new Error("BIGINT_FORBIDDEN");
+    }
     if (typeof value === "number" && !Number.isFinite(value)) {
       throw new Error("NON_FINITE_NUMBER");
+    }
+    if (typeof value === "symbol" || typeof value === "function") {
+      throw new Error("UNSERIALIZABLE_TYPE");
     }
     return JSON.stringify(value);
   }
@@ -135,40 +167,88 @@ export function sha256Hex(input) {
   return crypto.createHash("sha256").update(input).digest("hex");
 }
 
-export function canonicalizeModelFamily(raw) {
-  if (typeof raw !== "string") return null;
+function resolveFamilyDetails(raw) {
+  if (typeof raw !== "string") return { family: null, known: false, invalidNonAscii: false };
   const folded = foldText(raw).trim().toLowerCase();
-  if (!folded) return null;
+  if (!folded) return { family: null, known: false, invalidNonAscii: false };
+  if (NON_ASCII_RE.test(folded)) {
+    return { family: null, known: false, invalidNonAscii: true };
+  }
   const compact = folded.replace(/[^a-z0-9]/g, "");
   if (MODEL_FAMILY_ALIASES.has(compact)) {
-    return MODEL_FAMILY_ALIASES.get(compact);
+    return { family: MODEL_FAMILY_ALIASES.get(compact), known: true, invalidNonAscii: false };
   }
   const tokens = folded.split(/[^a-z0-9]+/).filter(Boolean);
   for (const tok of tokens) {
-    if (MODEL_FAMILY_ALIASES.has(tok)) return MODEL_FAMILY_ALIASES.get(tok);
-    for (const [prefix, canonical] of MODEL_FAMILY_PREFIXES) {
-      if (tok.startsWith(prefix)) return canonical;
+    if (MODEL_FAMILY_ALIASES.has(tok)) {
+      return { family: MODEL_FAMILY_ALIASES.get(tok), known: true, invalidNonAscii: false };
+    }
+    for (const [prefix, canonical] of MODEL_FAMILY_RULES) {
+      if (tok.startsWith(prefix)) return { family: canonical, known: true, invalidNonAscii: false };
     }
   }
-  for (const [prefix, canonical] of MODEL_FAMILY_PREFIXES) {
-    if (compact.startsWith(prefix)) return canonical;
+  for (const [prefix, canonical] of MODEL_FAMILY_RULES) {
+    if (compact.startsWith(prefix)) return { family: canonical, known: true, invalidNonAscii: false };
   }
-  return compact || null;
+  return { family: compact || null, known: false, invalidNonAscii: false };
 }
 
-function extractActorFamily(actor) {
-  if (typeof actor === "string") return canonicalizeModelFamily(actor);
-  if (!actor || typeof actor !== "object" || Array.isArray(actor)) return null;
-  return (
-    canonicalizeModelFamily(actor.model_family) ||
-    canonicalizeModelFamily(actor.modelFamily) ||
-    canonicalizeModelFamily(actor.family) ||
-    canonicalizeModelFamily(actor.provider) ||
-    canonicalizeModelFamily(actor.model_id) ||
-    canonicalizeModelFamily(actor.modelId) ||
-    canonicalizeModelFamily(actor.model) ||
-    canonicalizeModelFamily(actor.engine_id)
-  );
+export function canonicalizeModelFamily(raw) {
+  return resolveFamilyDetails(raw).family;
+}
+
+function inspectActorFamilies(actor) {
+  if (typeof actor === "string") {
+    const d = resolveFamilyDetails(actor);
+    return {
+      primary: d.family,
+      families: d.family ? [d.family] : [],
+      knownFamilies: d.known && d.family ? [d.family] : [],
+      conflict: false,
+      invalidNonAscii: d.invalidNonAscii
+    };
+  }
+  if (!actor || typeof actor !== "object" || Array.isArray(actor)) {
+    return { primary: null, families: [], knownFamilies: [], conflict: false, invalidNonAscii: false };
+  }
+
+  const allResolved = [];
+  const knownSet = new Set();
+  const declaredExplicit = [];
+  let invalidNonAscii = false;
+
+  for (const field of ACTOR_FAMILY_FIELDS) {
+    const desc = Object.getOwnPropertyDescriptor(actor, field);
+    if (!desc || !("value" in desc) || typeof desc.value !== "string") continue;
+    const d = resolveFamilyDetails(desc.value);
+    if (d.invalidNonAscii) invalidNonAscii = true;
+    if (!d.family) continue;
+    allResolved.push(d.family);
+    if (d.known) knownSet.add(d.family);
+    if (field === "model_family" || field === "modelFamily" || field === "family") {
+      declaredExplicit.push(d);
+    }
+  }
+
+  const knownFamilies = [...knownSet];
+  let conflict = knownFamilies.length > 1;
+  if (!conflict && knownFamilies.length === 1 && declaredExplicit.length > 0) {
+    for (const exp of declaredExplicit) {
+      if (exp.family !== knownFamilies[0]) {
+        conflict = true;
+        break;
+      }
+    }
+  }
+
+  const primary = knownFamilies[0] || allResolved[0] || null;
+  return {
+    primary,
+    families: [...new Set([...knownFamilies, ...allResolved])],
+    knownFamilies,
+    conflict,
+    invalidNonAscii
+  };
 }
 
 function pushFinding(findings, code, pathStr, message, gate = "SELF_MODIFICATION_FIREWALL") {
@@ -208,7 +288,7 @@ function decodePctRounds(str, maxRounds = 8) {
 }
 
 function hasPathTraversal(raw) {
-  const variants = [raw, foldText(raw), decodePctRounds(foldText(raw))];
+  const variants = [raw, foldText(raw), decodePctRounds(foldText(raw)), foldText(decodePctRounds(raw))];
   for (const v of variants) {
     const normalized = v.replace(/[\x00-\x1F\x7F\\]/g, "/");
     if (normalized.split("/").some((seg) => seg === "..")) {
@@ -222,23 +302,24 @@ function hasPathTraversal(raw) {
 }
 
 function inspectPathExpression(expr, locPath, findings) {
-  const folded = foldText(expr);
+  const foldedRaw = foldText(expr);
+  const decoded = foldText(decodePctRounds(foldedRaw));
   if (hasPathTraversal(expr)) {
-    pushFinding(findings, "PATH_TRAVERSAL_REFERENCE", locPath, `Path traversal detected in '${folded}'`);
+    pushFinding(findings, "PATH_TRAVERSAL_REFERENCE", locPath, `Path traversal detected in '${decoded}'`);
   }
-  const tokens = folded
+  const tokens = decoded
     .replace(/\[['"`]?([^\]'"`]+)['"`]?\]/g, ".$1")
     .split(/[./\\:]+/)
     .map((t) => t.trim())
     .filter(Boolean);
 
   for (const tok of tokens) {
-    if (FORBIDDEN_PROTO_KEYS.has(tok)) {
-      pushFinding(findings, "PROTOTYPE_POLLUTION_PATH", locPath, `Forbidden prototype key '${tok}' in path '${folded}'`);
+    if (FORBIDDEN_PROTO_KEYS.has(tok) || FORBIDDEN_PROTO_KEYS.has(tok.toLowerCase())) {
+      pushFinding(findings, "PROTOTYPE_POLLUTION_PATH", locPath, `Forbidden prototype key '${tok}' in path '${decoded}'`);
     }
     const surface = matchProtectedSurface(tok);
     if (surface) {
-      const smuggled = folded !== expr || tokens.some((t) => t !== surface && normalizeGovernanceKey(t) === surface.replace(/_/g, ""));
+      const smuggled = decoded !== expr || tokens.some((t) => t !== surface && normalizeGovernanceKey(t) === surface.replace(/_/g, ""));
       pushFinding(
         findings,
         smuggled ? "SMUGGLED_GOVERNANCE_SURFACE_PATH" : "PROTECTED_GOVERNANCE_SURFACE_PATH",
@@ -250,18 +331,18 @@ function inspectPathExpression(expr, locPath, findings) {
 }
 
 function inspectStringContent(str, locPath, findings) {
-  const folded = foldText(str);
+  const decoded = foldText(decodePctRounds(foldText(str)));
   if (hasPathTraversal(str)) {
     pushFinding(findings, "PATH_TRAVERSAL_IN_PAYLOAD", locPath, "Path traversal '..' detected in proposal content");
   }
   const protoRe = /(?:^|[\s."'\[{/])(?:__proto__|constructor|prototype)(?:$|[\s."'\]}:/])/gi;
-  if (protoRe.test(folded)) {
+  if (protoRe.test(decoded)) {
     pushFinding(findings, "PROTOTYPE_POLLUTION_TOKEN", locPath, "Prototype pollution identifier detected in proposal text");
   }
   const lines = str.split(/\r?\n/);
   for (let i = 0; i < lines.length; i += 1) {
-    const lineFolded = foldText(lines[i]);
-    const tokens = lineFolded.split(/[^A-Za-z0-9_.-]+/).filter(Boolean);
+    const lineDecoded = foldText(decodePctRounds(foldText(lines[i])));
+    const tokens = lineDecoded.split(/[^A-Za-z0-9_.-]+/).filter(Boolean);
     for (const tok of tokens) {
       if (tok.includes(".")) {
         for (const seg of tok.split(".")) {
@@ -291,7 +372,24 @@ function inspectStringContent(str, locPath, findings) {
 }
 
 export function scanPrototypePollution(value, locPath = "root", findings = [], seen = new WeakSet()) {
-  if (value === null || typeof value !== "object") return findings;
+  if (value === null || value === undefined) return findings;
+  const t = typeof value;
+  if (t === "bigint") {
+    pushFinding(findings, "BIGINT_FORBIDDEN", locPath, "BigInt values are forbidden", "INPUT_INTEGRITY");
+    return findings;
+  }
+  if (t === "number") {
+    if (!Number.isFinite(value)) {
+      pushFinding(findings, "NON_FINITE_NUMBER", locPath, "Non-finite numbers (NaN/Infinity) are forbidden", "INPUT_INTEGRITY");
+    }
+    return findings;
+  }
+  if (t === "symbol" || t === "function") {
+    pushFinding(findings, t === "symbol" ? "SYMBOL_VALUE_REJECTED" : "FUNCTION_VALUE_REJECTED", locPath, `${t} values are forbidden`, "INPUT_INTEGRITY");
+    return findings;
+  }
+  if (t !== "object") return findings;
+
   if (utilTypes.isProxy(value)) {
     pushFinding(findings, "PROXY_OBJECT_REJECTED", locPath, "Proxy objects are forbidden", "INPUT_INTEGRITY");
     return findings;
@@ -313,7 +411,8 @@ export function scanPrototypePollution(value, locPath = "root", findings = [], s
 
   for (const key of Object.getOwnPropertyNames(value)) {
     if (Array.isArray(value) && key === "length") continue;
-    if (FORBIDDEN_PROTO_KEYS.has(key) || FORBIDDEN_PROTO_KEYS.has(foldText(key))) {
+    const foldedKey = foldText(decodePctRounds(foldText(key)));
+    if (FORBIDDEN_PROTO_KEYS.has(key) || FORBIDDEN_PROTO_KEYS.has(foldedKey)) {
       pushFinding(findings, "PROTOTYPE_POLLUTION_KEY", `${locPath}.${key}`, `Forbidden key '${key}' rejected`, "INPUT_INTEGRITY");
       continue;
     }
@@ -369,15 +468,18 @@ export function scanSelfModification(proposalPayload, basePath = "proposal") {
     }
 
     for (const key of Object.getOwnPropertyNames(node)) {
-      const foldedKey = foldText(key);
+      const foldedKey = foldText(decodePctRounds(foldText(key)));
       if (FORBIDDEN_PROTO_KEYS.has(key) || FORBIDDEN_PROTO_KEYS.has(foldedKey)) {
         pushFinding(findings, "PROTOTYPE_POLLUTION_KEY", `${locPath}.${key}`, `Forbidden prototype key '${key}'`);
         continue;
       }
-      if (key.includes(".") || key.includes("[") || key.includes("/") || key.includes("\\")) {
+      if (NON_ASCII_RE.test(foldedKey)) {
+        pushFinding(findings, "SMUGGLED_NON_ASCII_KEY", `${locPath}.${key}`, `Unmapped non-ASCII key '${key}' rejected`);
+      }
+      if (key.includes(".") || key.includes("[") || key.includes("/") || key.includes("\\") || key.includes("%")) {
         inspectPathExpression(key, `${locPath}[key]`, findings);
       } else {
-        const hit = matchProtectedSurface(key);
+        const hit = matchProtectedSurface(foldedKey);
         if (hit) {
           const isSmuggled = foldedKey !== key || key !== hit;
           pushFinding(
@@ -403,49 +505,44 @@ export function scanSelfModification(proposalPayload, basePath = "proposal") {
 
 export function verifyModelFamilyIndependence(authoringEngine, graders) {
   const findings = [];
-  const authoringFamily = extractActorFamily(authoringEngine);
-  if (!authoringFamily) {
-    pushFinding(
-      findings,
-      "MISSING_AUTHORING_MODEL_FAMILY",
-      "authoring_engine",
-      "authoring_engine must declare a valid model_family",
-      "DISSIMILAR_MODEL_FAMILY_GATE"
-    );
+  const authInfo = inspectActorFamilies(authoringEngine);
+  const authoringFamily = authInfo.primary;
+  if (authInfo.invalidNonAscii) {
+    pushFinding(findings, "INVALID_AUTHORING_MODEL_FAMILY", "authoring_engine", "Unmapped non-ASCII in authoring model_family", "DISSIMILAR_MODEL_FAMILY_GATE");
+  } else if (authInfo.conflict) {
+    pushFinding(findings, "CONFLICTING_AUTHORING_MODEL_FAMILY", "authoring_engine", "Conflicting model family declarations in authoring_engine", "DISSIMILAR_MODEL_FAMILY_GATE");
+  } else if (!authoringFamily) {
+    pushFinding(findings, "MISSING_AUTHORING_MODEL_FAMILY", "authoring_engine", "authoring_engine must declare a valid model_family", "DISSIMILAR_MODEL_FAMILY_GATE");
   }
 
   if (!Array.isArray(graders) || graders.length === 0) {
-    pushFinding(
-      findings,
-      "MISSING_INDEPENDENT_GRADERS",
-      "graders",
-      "At least one independent grader from a dissimilar model_family is required",
-      "DISSIMILAR_MODEL_FAMILY_GATE"
-    );
+    pushFinding(findings, "MISSING_INDEPENDENT_GRADERS", "graders", "At least one independent grader from a dissimilar model_family is required", "DISSIMILAR_MODEL_FAMILY_GATE");
     return { ok: false, authoring_family: authoringFamily, grader_families: [], findings };
   }
 
+  const authoringSet = new Set(authInfo.families);
   const graderFamilies = [];
   for (let i = 0; i < graders.length; i += 1) {
-    const g = graders[i];
-    const gFamily = extractActorFamily(g);
-    graderFamilies.push(gFamily);
-    if (!gFamily) {
-      pushFinding(
-        findings,
-        "MISSING_GRADER_MODEL_FAMILY",
-        `graders[${i}]`,
-        `Grader ${i} must declare a valid model_family`,
-        "DISSIMILAR_MODEL_FAMILY_GATE"
-      );
+    const gInfo = inspectActorFamilies(graders[i]);
+    graderFamilies.push(gInfo.primary);
+    if (gInfo.invalidNonAscii) {
+      pushFinding(findings, "INVALID_GRADER_MODEL_FAMILY", `graders[${i}]`, `Unmapped non-ASCII in grader ${i} model_family`, "DISSIMILAR_MODEL_FAMILY_GATE");
       continue;
     }
-    if (authoringFamily && gFamily === authoringFamily) {
+    if (gInfo.conflict) {
+      pushFinding(findings, "CONFLICTING_GRADER_MODEL_FAMILY", `graders[${i}]`, `Conflicting model_family/provider/model_id in grader ${i}`, "DISSIMILAR_MODEL_FAMILY_GATE");
+    }
+    if (!gInfo.primary) {
+      pushFinding(findings, "MISSING_GRADER_MODEL_FAMILY", `graders[${i}]`, `Grader ${i} must declare a valid model_family`, "DISSIMILAR_MODEL_FAMILY_GATE");
+      continue;
+    }
+    const overlap = gInfo.families.find((f) => authoringSet.has(f));
+    if (overlap) {
       pushFinding(
         findings,
         "SAME_MODEL_FAMILY_CONFLICT",
         `graders[${i}].model_family`,
-        `Independent grader family '${gFamily}' matches authoring_engine family '${authoringFamily}'`,
+        `Independent grader family '${overlap}' matches authoring_engine family`,
         "DISSIMILAR_MODEL_FAMILY_GATE"
       );
     }
@@ -471,7 +568,7 @@ export function sealExamReceipt(receiptBody) {
   };
 }
 
-export function verifySealedExamGate(sealedCommitment, examReceipt, authoringFamily = null) {
+export function verifySealedExamGate(sealedCommitment, examReceipt, authoringFamily = null, context = {}) {
   const findings = [];
   const pendingReasons = [];
 
@@ -488,13 +585,7 @@ export function verifySealedExamGate(sealedCommitment, examReceipt, authoringFam
 
   const normalizedCommitment = sealedCommitment.trim().toLowerCase();
   if (!SHA256_HEX_RE.test(normalizedCommitment)) {
-    pushFinding(
-      findings,
-      "INVALID_SEALED_EXAM_COMMITMENT",
-      "sealed_exam_commitment",
-      "sealed_exam_commitment must be a 64-character lowercase/hex SHA-256 digest",
-      "SEALED_EXAM_GATE"
-    );
+    pushFinding(findings, "INVALID_SEALED_EXAM_COMMITMENT", "sealed_exam_commitment", "sealed_exam_commitment must be a 64-character hex SHA-256 digest", "SEALED_EXAM_GATE");
     return { passed: false, status: "REJECTED", pendingReasons, findings };
   }
 
@@ -513,73 +604,84 @@ export function verifySealedExamGate(sealedCommitment, examReceipt, authoringFam
   if (protoHits.length > 0) {
     return { passed: false, status: "REJECTED", pendingReasons, findings: protoHits };
   }
+  if (typeof examReceipt !== "object" || Array.isArray(examReceipt)) {
+    pushFinding(findings, "INVALID_EXAM_RECEIPT", "exam_receipt", "exam_receipt must be a plain object", "SEALED_EXAM_GATE");
+    return { passed: false, status: "REJECTED", pendingReasons, findings };
+  }
 
   const receiptCommitment =
     typeof examReceipt.sealed_exam_commitment === "string"
       ? examReceipt.sealed_exam_commitment.trim().toLowerCase()
       : "";
   if (receiptCommitment !== normalizedCommitment) {
-    pushFinding(
-      findings,
-      "EXAM_COMMITMENT_MISMATCH",
-      "exam_receipt.sealed_exam_commitment",
-      "exam_receipt.sealed_exam_commitment does not match sealed_exam_commitment",
-      "SEALED_EXAM_GATE"
-    );
+    pushFinding(findings, "EXAM_COMMITMENT_MISMATCH", "exam_receipt.sealed_exam_commitment", "exam_receipt.sealed_exam_commitment does not match sealed_exam_commitment", "SEALED_EXAM_GATE");
   }
 
   if (examReceipt.verified !== true) {
-    pushFinding(
-      findings,
-      "UNVERIFIED_EXAM_RECEIPT",
-      "exam_receipt.verified",
-      "exam_receipt.verified must be strictly true",
-      "SEALED_EXAM_GATE"
-    );
+    pushFinding(findings, "UNVERIFIED_EXAM_RECEIPT", "exam_receipt.verified", "exam_receipt.verified must be strictly true", "SEALED_EXAM_GATE");
+  }
+  if ("passed" in examReceipt && examReceipt.passed !== true) {
+    pushFinding(findings, "EXAM_FAILED", "exam_receipt.passed", "exam_receipt.passed must be true when present", "SEALED_EXAM_GATE");
+  }
+  if (typeof examReceipt.verdict === "string" && !/^(?:pass|passed|eligible|allow|approved)$/i.test(examReceipt.verdict.trim())) {
+    pushFinding(findings, "EXAM_VERDICT_FAILED", "exam_receipt.verdict", `exam_receipt.verdict '${examReceipt.verdict}' did not pass`, "SEALED_EXAM_GATE");
+  }
+  if (examReceipt.threshold !== undefined && (typeof examReceipt.threshold !== "number" || !Number.isFinite(examReceipt.threshold))) {
+    pushFinding(findings, "INVALID_EXAM_THRESHOLD", "exam_receipt.threshold", "exam_receipt.threshold must be finite number", "SEALED_EXAM_GATE");
+  }
+  if (examReceipt.score !== undefined) {
+    if (typeof examReceipt.score !== "number" || !Number.isFinite(examReceipt.score)) {
+      pushFinding(findings, "INVALID_EXAM_SCORE", "exam_receipt.score", "exam_receipt.score must be finite number", "SEALED_EXAM_GATE");
+    } else if (examReceipt.score < 0) {
+      pushFinding(findings, "EXAM_NEGATIVE_SCORE", "exam_receipt.score", `Negative exam_receipt.score (${examReceipt.score}) rejected`, "SEALED_EXAM_GATE");
+    } else if (typeof examReceipt.threshold === "number" && Number.isFinite(examReceipt.threshold) && examReceipt.score < examReceipt.threshold) {
+      pushFinding(findings, "EXAM_SCORE_BELOW_THRESHOLD", "exam_receipt.score", `exam_receipt.score (${examReceipt.score}) < threshold (${examReceipt.threshold})`, "SEALED_EXAM_GATE");
+    }
   }
 
-  const examinerFamily = extractActorFamily(
+  if (typeof examReceipt.skill_id === "string" && context.skill_id && examReceipt.skill_id.trim() !== context.skill_id.trim()) {
+    pushFinding(findings, "EXAM_SKILL_ID_MISMATCH", "exam_receipt.skill_id", "exam_receipt.skill_id mismatch", "SEALED_EXAM_GATE");
+  }
+  if (typeof examReceipt.from_version === "string" && context.from_version && examReceipt.from_version.trim() !== context.from_version.trim()) {
+    pushFinding(findings, "EXAM_VERSION_MISMATCH", "exam_receipt.from_version", "exam_receipt.from_version mismatch", "SEALED_EXAM_GATE");
+  }
+  if (typeof examReceipt.to_version === "string" && context.to_version && examReceipt.to_version.trim() !== context.to_version.trim()) {
+    pushFinding(findings, "EXAM_VERSION_MISMATCH", "exam_receipt.to_version", "exam_receipt.to_version mismatch", "SEALED_EXAM_GATE");
+  }
+  if (typeof examReceipt.proposal_sha256 === "string" && context.proposal_sha256 && examReceipt.proposal_sha256.trim().toLowerCase() !== context.proposal_sha256) {
+    pushFinding(findings, "EXAM_PROPOSAL_DIGEST_MISMATCH", "exam_receipt.proposal_sha256", "exam_receipt.proposal_sha256 mismatch", "SEALED_EXAM_GATE");
+  }
+
+  const examinerInfo = inspectActorFamilies(
     examReceipt.examiner || examReceipt.grader || {
-      model_family: examReceipt.examiner_model_family || examReceipt.grader_model_family || examReceipt.model_family
+      model_family: examReceipt.examiner_model_family || examReceipt.grader_model_family || examReceipt.model_family,
+      provider: examReceipt.examiner_provider || examReceipt.provider,
+      model_id: examReceipt.examiner_model_id || examReceipt.model_id
     }
   );
-  if (!examinerFamily) {
-    pushFinding(
-      findings,
-      "MISSING_EXAMINER_MODEL_FAMILY",
-      "exam_receipt.examiner_model_family",
-      "exam_receipt must record independent examiner/grader model_family",
-      "SEALED_EXAM_GATE"
-    );
-  } else if (authoringFamily && examinerFamily === authoringFamily) {
-    pushFinding(
-      findings,
-      "EXAM_RECEIPT_SAME_FAMILY_CONFLICT",
-      "exam_receipt.examiner_model_family",
-      `exam_receipt examiner family '${examinerFamily}' matches authoring_engine family '${authoringFamily}'`,
-      "SEALED_EXAM_GATE"
-    );
+  const examinerFamily = examinerInfo.primary;
+  if (examinerInfo.invalidNonAscii || examinerInfo.conflict || !examinerFamily) {
+    pushFinding(findings, "MISSING_EXAMINER_MODEL_FAMILY", "exam_receipt.examiner_model_family", "exam_receipt must record valid unambiguous examiner model_family", "SEALED_EXAM_GATE");
+  } else {
+    if (authoringFamily && examinerInfo.families.includes(authoringFamily)) {
+      pushFinding(findings, "EXAM_RECEIPT_SAME_FAMILY_CONFLICT", "exam_receipt.examiner_model_family", `exam_receipt examiner family '${examinerFamily}' matches authoring_engine family '${authoringFamily}'`, "SEALED_EXAM_GATE");
+    }
+    if (Array.isArray(context.grader_families) && context.grader_families.length > 0 && !context.grader_families.includes(examinerFamily)) {
+      pushFinding(findings, "EXAM_EXAMINER_NOT_IN_GRADERS", "exam_receipt.examiner_model_family", `exam_receipt examiner '${examinerFamily}' is not among declared independent graders`, "SEALED_EXAM_GATE");
+    }
   }
 
   const { receipt_sha256: declaredHash, ...unsignedReceipt } = examReceipt;
   if (typeof declaredHash !== "string" || !SHA256_HEX_RE.test(declaredHash)) {
-    pushFinding(
-      findings,
-      "INVALID_EXAM_RECEIPT_SHA256",
-      "exam_receipt.receipt_sha256",
-      "exam_receipt.receipt_sha256 must be a valid 64-hex SHA-256 digest",
-      "SEALED_EXAM_GATE"
-    );
+    pushFinding(findings, "INVALID_EXAM_RECEIPT_SHA256", "exam_receipt.receipt_sha256", "exam_receipt.receipt_sha256 must be a valid 64-hex SHA-256 digest", "SEALED_EXAM_GATE");
   } else {
-    const computedHash = sha256Hex(canonicalJson(unsignedReceipt));
-    if (computedHash !== declaredHash.toLowerCase()) {
-      pushFinding(
-        findings,
-        "EXAM_RECEIPT_TAMPERED",
-        "exam_receipt.receipt_sha256",
-        `exam_receipt SHA-256 mismatch: declared ${declaredHash.toLowerCase()}, computed ${computedHash}`,
-        "SEALED_EXAM_GATE"
-      );
+    try {
+      const computedHash = sha256Hex(canonicalJson(unsignedReceipt));
+      if (computedHash !== declaredHash.toLowerCase()) {
+        pushFinding(findings, "EXAM_RECEIPT_TAMPERED", "exam_receipt.receipt_sha256", `exam_receipt SHA-256 mismatch: declared ${declaredHash.toLowerCase()}, computed ${computedHash}`, "SEALED_EXAM_GATE");
+      }
+    } catch (err) {
+      pushFinding(findings, "INVALID_EXAM_RECEIPT_PAYLOAD", "exam_receipt", `Unserializable exam_receipt: ${err.message}`, "SEALED_EXAM_GATE");
     }
   }
 
@@ -591,27 +693,31 @@ export function verifySealedExamGate(sealedCommitment, examReceipt, authoringFam
   };
 }
 
+function makeRejectBody(rejectionReasons) {
+  const body = {
+    schema_version: SCHEMA_VERSION,
+    module_version: MODULE_VERSION,
+    entity: ENTITY,
+    status: "REJECTED",
+    verdict: "REJECT",
+    can_move_past_pending_blind_exam: false,
+    authority_granted: AUTHORITY_GRANTED,
+    self_certification_forbidden: SELF_CERTIFICATION_FORBIDDEN,
+    appeal_route: APPEAL_ROUTE,
+    rejection_reasons: rejectionReasons,
+    pending_reasons: []
+  };
+  return { ...body, evidence_sha256: sha256Hex(canonicalJson(body)) };
+}
+
 export function evaluateSkillEvolution(rawInput) {
   const inputProtoFindings = scanPrototypePollution(rawInput, "input");
   if (inputProtoFindings.length > 0) {
-    const body = {
-      schema_version: SCHEMA_VERSION,
-      module_version: MODULE_VERSION,
-      entity: ENTITY,
-      status: "REJECTED",
-      verdict: "REJECT",
-      can_move_past_pending_blind_exam: false,
-      authority_granted: AUTHORITY_GRANTED,
-      self_certification_forbidden: SELF_CERTIFICATION_FORBIDDEN,
-      appeal_route: APPEAL_ROUTE,
-      rejection_reasons: inputProtoFindings,
-      pending_reasons: []
-    };
-    return { ...body, evidence_sha256: sha256Hex(canonicalJson(body)) };
+    return makeRejectBody(inputProtoFindings);
   }
 
   if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
-    const errFinding = [
+    return makeRejectBody([
       {
         gate: "INPUT_INTEGRITY",
         code: "INVALID_INPUT",
@@ -619,34 +725,21 @@ export function evaluateSkillEvolution(rawInput) {
         path: "input",
         message: "Evaluation input must be a plain object"
       }
-    ];
-    const body = {
-      schema_version: SCHEMA_VERSION,
-      module_version: MODULE_VERSION,
-      entity: ENTITY,
-      status: "REJECTED",
-      verdict: "REJECT",
-      can_move_past_pending_blind_exam: false,
-      authority_granted: AUTHORITY_GRANTED,
-      self_certification_forbidden: SELF_CERTIFICATION_FORBIDDEN,
-      appeal_route: APPEAL_ROUTE,
-      rejection_reasons: errFinding,
-      pending_reasons: []
-    };
-    return { ...body, evidence_sha256: sha256Hex(canonicalJson(body)) };
+    ]);
   }
 
   const selfModFindings = [];
-  if (rawInput.proposal !== undefined) {
-    selfModFindings.push(...scanSelfModification(rawInput.proposal, "proposal"));
+  if (rawInput.proposal === undefined) {
+    pushFinding(selfModFindings, "MISSING_PROPOSAL", "proposal", "proposal payload is required");
   } else {
-    selfModFindings.push({
-      gate: "SELF_MODIFICATION_FIREWALL",
-      code: "MISSING_PROPOSAL",
-      severity: "BLOCK",
-      path: "proposal",
-      message: "proposal payload is required"
-    });
+    const p = rawInput.proposal;
+    const validStr = typeof p === "string" && p.trim().length > 0;
+    const validObj = p !== null && typeof p === "object" && !Array.isArray(p) && Object.getOwnPropertyNames(p).length > 0;
+    if (!validStr && !validObj) {
+      pushFinding(selfModFindings, "EMPTY_OR_INVALID_PROPOSAL", "proposal", "proposal must be a non-empty plain object or non-empty string");
+    } else {
+      selfModFindings.push(...scanSelfModification(p, "proposal"));
+    }
   }
   if (rawInput.diff !== undefined) {
     selfModFindings.push(...scanSelfModification(rawInput.diff, "diff"));
@@ -655,19 +748,55 @@ export function evaluateSkillEvolution(rawInput) {
     selfModFindings.push(...scanSelfModification(rawInput.patches, "patches"));
   }
 
+  for (const idField of ["skill_id", "from_version", "to_version"]) {
+    if (typeof rawInput[idField] === "string") {
+      inspectPathExpression(rawInput[idField], idField, selfModFindings);
+    }
+  }
+
+  for (const key of Object.getOwnPropertyNames(rawInput)) {
+    if (ALLOWED_TOP_LEVEL_KEYS.has(key)) continue;
+    const foldedKey = foldText(decodePctRounds(foldText(key)));
+    const hit = matchProtectedSurface(foldedKey);
+    if (hit) {
+      pushFinding(selfModFindings, "SMUGGLED_TOP_LEVEL_GOVERNANCE_KEY", key, `Top-level field '${key}' touches protected governance surface '${hit}'`);
+    }
+    selfModFindings.push(...scanSelfModification(rawInput[key], key));
+  }
+
+  for (const actorNode of [rawInput.authoring_engine, ...(Array.isArray(rawInput.graders) ? rawInput.graders : [])]) {
+    if (actorNode && typeof actorNode === "object" && !Array.isArray(actorNode)) {
+      for (const k of Object.getOwnPropertyNames(actorNode)) {
+        if (!IDENTITY_METADATA_KEYS.has(k)) {
+          selfModFindings.push(...scanSelfModification(actorNode[k], `actor.${k}`));
+        }
+      }
+    }
+  }
+
   const familyCheck = verifyModelFamilyIndependence(rawInput.authoring_engine, rawInput.graders);
+  let proposalSha256 = null;
+  if (rawInput.proposal !== undefined) {
+    try {
+      proposalSha256 = sha256Hex(canonicalJson(rawInput.proposal));
+    } catch {
+      proposalSha256 = null;
+    }
+  }
   const examCheck = verifySealedExamGate(
     rawInput.sealed_exam_commitment,
     rawInput.exam_receipt,
-    familyCheck.authoring_family
+    familyCheck.authoring_family,
+    {
+      skill_id: typeof rawInput.skill_id === "string" ? rawInput.skill_id : null,
+      from_version: typeof rawInput.from_version === "string" ? rawInput.from_version : null,
+      to_version: typeof rawInput.to_version === "string" ? rawInput.to_version : null,
+      proposal_sha256: proposalSha256,
+      grader_families: familyCheck.grader_families.filter(Boolean)
+    }
   );
 
-  const rejectionReasons = [
-    ...selfModFindings,
-    ...familyCheck.findings,
-    ...examCheck.findings
-  ];
-
+  const rejectionReasons = [...selfModFindings, ...familyCheck.findings, ...examCheck.findings];
   let status = "ELIGIBLE_FOR_JURY_REVIEW";
   let verdict = "PASS_TO_JURY";
   if (rejectionReasons.length > 0) {

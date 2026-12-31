@@ -1,6 +1,6 @@
 {
   "name": "dreamnet-skill-evolution-firewall",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zero-dependency governed skill-evolution firewall and recursive artifact integrity scanner enforcing dissimilar-model-family grading, sealed blind-exam gates, and fail-closed self-modification protection.",
   "type": "module",
   "main": "./src/skill_evolution_firewall.mjs",
