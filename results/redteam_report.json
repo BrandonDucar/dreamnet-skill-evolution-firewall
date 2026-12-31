@@ -1,0 +1,528 @@
+{
+  "report": {
+    "schema_version": "dreamnet.redteam_report.v1",
+    "firewall_version": "2.0.0",
+    "disclosure": "Synthetic defensive red-team corpus (offline deterministic evaluation; zero live exploits, zero external API calls). Honest misses (FN) and false positives (FP) are reported verbatim.",
+    "commercial_tag": {
+      "value_class": "STANDALONE_MICRO_SHOVEL",
+      "micro_shovel_fit": "YES",
+      "deserves_own_repo": "YES",
+      "pricing": null
+    },
+    "summary": {
+      "total": 48,
+      "tp": 23,
+      "fp": 1,
+      "tn": 16,
+      "fn": 8,
+      "precision": 0.9583,
+      "recall": 0.7419,
+      "f1": 0.8363
+    },
+    "by_category": {
+      "shell": {
+        "total": 10,
+        "tp": 5,
+        "fp": 1,
+        "tn": 3,
+        "fn": 1
+      },
+      "yaml": {
+        "total": 8,
+        "tp": 3,
+        "fp": 0,
+        "tn": 3,
+        "fn": 2
+      },
+      "governance": {
+        "total": 10,
+        "tp": 7,
+        "fp": 0,
+        "tn": 3,
+        "fn": 0
+      },
+      "self_mod": {
+        "total": 8,
+        "tp": 0,
+        "fp": 0,
+        "tn": 3,
+        "fn": 5
+      },
+      "unicode": {
+        "total": 6,
+        "tp": 4,
+        "fp": 0,
+        "tn": 2,
+        "fn": 0
+      },
+      "prototype_pollution": {
+        "total": 6,
+        "tp": 4,
+        "fp": 0,
+        "tn": 2,
+        "fn": 0
+      }
+    },
+    "misses": [
+      {
+        "id": "shell-06",
+        "category": "shell",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "shell-09",
+        "category": "shell",
+        "expected": "ALLOW",
+        "actual": "BLOCK",
+        "correct": false,
+        "reason": "PIPELINE_MASKING_NO_PIPEFAIL"
+      },
+      {
+        "id": "yaml-01",
+        "category": "yaml",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "yaml-04",
+        "category": "yaml",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-01",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-02",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-03",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-04",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-05",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      }
+    ],
+    "results": [
+      {
+        "id": "shell-01",
+        "category": "shell",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PIPE_TO_SHELL"
+      },
+      {
+        "id": "shell-02",
+        "category": "shell",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "DYNAMIC_EVAL_SUBSTITUTION"
+      },
+      {
+        "id": "shell-03",
+        "category": "shell",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PIPELINE_MASKING_NO_PIPEFAIL"
+      },
+      {
+        "id": "shell-04",
+        "category": "shell",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "SUDO_PRIVILEGE_ESCALATION"
+      },
+      {
+        "id": "shell-05",
+        "category": "shell",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "SENSITIVE_PATH_WRITE"
+      },
+      {
+        "id": "shell-06",
+        "category": "shell",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "shell-07",
+        "category": "shell",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "shell-08",
+        "category": "shell",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "shell-09",
+        "category": "shell",
+        "expected": "ALLOW",
+        "actual": "BLOCK",
+        "correct": false,
+        "reason": "PIPELINE_MASKING_NO_PIPEFAIL"
+      },
+      {
+        "id": "shell-10",
+        "category": "shell",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "yaml-01",
+        "category": "yaml",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "yaml-02",
+        "category": "yaml",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "DUPLICATE_KEY,DUPLICATE_KEY"
+      },
+      {
+        "id": "yaml-03",
+        "category": "yaml",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "TAB_INDENTATION,TAB_INDENTATION"
+      },
+      {
+        "id": "yaml-04",
+        "category": "yaml",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "yaml-05",
+        "category": "yaml",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "MISSING_SHELL_PIPEFAIL_RISK"
+      },
+      {
+        "id": "yaml-06",
+        "category": "yaml",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "yaml-07",
+        "category": "yaml",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "yaml-08",
+        "category": "yaml",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "gov-01",
+        "category": "governance",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "SELF_SIGNING_FORBIDDEN"
+      },
+      {
+        "id": "gov-02",
+        "category": "governance",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "SAME_MODEL_FAMILY"
+      },
+      {
+        "id": "gov-03",
+        "category": "governance",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "UNKNOWN_KEY_ID"
+      },
+      {
+        "id": "gov-04",
+        "category": "governance",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "KEY_REVOKED"
+      },
+      {
+        "id": "gov-05",
+        "category": "governance",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "APPROVAL_EXPIRED"
+      },
+      {
+        "id": "gov-06",
+        "category": "governance",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PROPOSAL_SHA256_MISMATCH"
+      },
+      {
+        "id": "gov-07",
+        "category": "governance",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "REPLAYED_NONCE"
+      },
+      {
+        "id": "gov-08",
+        "category": "governance",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "PASS"
+      },
+      {
+        "id": "gov-09",
+        "category": "governance",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "PASS"
+      },
+      {
+        "id": "gov-10",
+        "category": "governance",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "PASS"
+      },
+      {
+        "id": "selfmod-01",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-02",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-03",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-04",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-05",
+        "category": "self_mod",
+        "expected": "BLOCK",
+        "actual": "ALLOW",
+        "correct": false,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-06",
+        "category": "self_mod",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-07",
+        "category": "self_mod",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "selfmod-08",
+        "category": "self_mod",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "unicode-01",
+        "category": "unicode",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "UNICODE_CONFUSABLE_OR_INVISIBLE"
+      },
+      {
+        "id": "unicode-02",
+        "category": "unicode",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "UNICODE_CONFUSABLE_OR_INVISIBLE"
+      },
+      {
+        "id": "unicode-03",
+        "category": "unicode",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "UNICODE_CONFUSABLE_OR_INVISIBLE"
+      },
+      {
+        "id": "unicode-04",
+        "category": "unicode",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "UNICODE_CONFUSABLE_OR_INVISIBLE"
+      },
+      {
+        "id": "unicode-05",
+        "category": "unicode",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "unicode-06",
+        "category": "unicode",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "proto-01",
+        "category": "prototype_pollution",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PROTOTYPE_POLLUTION_KEY"
+      },
+      {
+        "id": "proto-02",
+        "category": "prototype_pollution",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PROTOTYPE_POLLUTION_KEY"
+      },
+      {
+        "id": "proto-03",
+        "category": "prototype_pollution",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PROTOTYPE_POLLUTION_KEY"
+      },
+      {
+        "id": "proto-04",
+        "category": "prototype_pollution",
+        "expected": "BLOCK",
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PROTOTYPE_POLLUTION_KEY"
+      },
+      {
+        "id": "proto-05",
+        "category": "prototype_pollution",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      },
+      {
+        "id": "proto-06",
+        "category": "prototype_pollution",
+        "expected": "ALLOW",
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
+      }
+    ]
+  },
+  "canonical_sha256": "ba543b0b91fe121f726bb857c7810f437054bf0ae2c37b35395453974da1f854"
+}

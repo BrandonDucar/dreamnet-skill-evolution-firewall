@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
+  test-and-bench:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,3 +15,4 @@ jobs:
         with:
           node-version: "22"
       - run: npm test
+      - run: node bench/run_benchmark.mjs --verify
