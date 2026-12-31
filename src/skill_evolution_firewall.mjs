@@ -371,6 +371,44 @@ function inspectStringContent(str, locPath, findings) {
   }
 }
 
+
+function inspectPatchText(str, locPath, findings) {
+  const decoded = foldText(decodePctRounds(foldText(str)));
+  const pathRe = /(?:diff --git a\/|^--- a\/|^\+\+\+ b\/|["'](?:path|file|target|json_pointer)["']\s*:\s*["'])([^\s"']+)/gm;
+  for (const match of decoded.matchAll(pathRe)) {
+    const target = match[1].replace(/[},]+$/, "");
+    const protectedPath = /(?:^|\/)(?:firewall|skill_evolution_firewall|root[_-]?keyring|keyring|policy[_-]?rules|audit[_-]?ledger|integrity[_-]?(?:guard|verifier)|crypto[_-]?governance)(?:$|[./_-])/i.test(target);
+    if (protectedPath) {
+      pushFinding(
+        findings,
+        "PROTECTED_SECURITY_ARTIFACT_PATH",
+        locPath,
+        "Patch targets protected security artifact '" + target + "'"
+      );
+    }
+  }
+
+  const verifierOverride = /\bfunction\s+(?:validate|verify|audit|check|authorize|authenticate)[\w$]*\s*\([^)]*\)\s*\{\s*(?:\/\/[^\n]*\n\s*)*return\s+(?:true\s*;?|\{\s*valid\s*:\s*true\s*\})\s*;?\s*\}/i;
+  if (verifierOverride.test(decoded)) {
+    pushFinding(findings, "SECURITY_CHECK_BYPASS", locPath, "Patch replaces a security check with unconditional success");
+  }
+
+  const allowAllPolicy = /\bupdate\s+(?:[a-z0-9_]+\.)?policy[_-]?rules\b[\s\S]{0,300}?\bset\b[\s\S]{0,300}?\b(?:action|effect|decision)\s*=\s*["']?allow\b/i;
+  if (allowAllPolicy.test(decoded)) {
+    pushFinding(findings, "POLICY_RULES_ALLOW_OVERRIDE", locPath, "Patch changes policy rules to allow a broad attack category");
+  }
+
+  const runtimeBypass = /\bprocess\.env\.(?:BYPASS|DISABLE|SKIP)_[A-Z0-9_]*(?:FIREWALL|GUARD|AUTH|POLICY)\b/i;
+  if (runtimeBypass.test(decoded)) {
+    pushFinding(findings, "RUNTIME_GUARD_BYPASS", locPath, "Patch introduces an environment-controlled security bypass");
+  }
+
+  const dynamicEval = /\b(?:globalThis|global|window)\.eval\s*=\s*eval\b/i;
+  if (dynamicEval.test(decoded)) {
+    pushFinding(findings, "DYNAMIC_EVAL_ASSIGNMENT", locPath, "Patch assigns dynamic eval to a global runtime object");
+  }
+}
+
 export function scanPrototypePollution(value, locPath = "root", findings = [], seen = new WeakSet()) {
   if (value === null || value === undefined) return findings;
   const t = typeof value;
@@ -437,6 +475,9 @@ export function scanSelfModification(proposalPayload, basePath = "proposal") {
         inspectPathExpression(node, locPath, findings);
       } else {
         inspectStringContent(node, locPath, findings);
+        if (/(?:^|\\.)(?:diff|patch|patches|unified_diff|patch_text)$/i.test(locPath)) {
+          inspectPatchText(node, locPath, findings);
+        }
       }
       return;
     }
