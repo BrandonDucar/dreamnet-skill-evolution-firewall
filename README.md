@@ -31,16 +31,16 @@ node bin/skill-firewall.mjs bench
 ## Verbatim Red-Team Benchmark Results (`results/redteam_report.json`)
 
 - **Canonical SHA-256:** `ba543b0b91fe121f726bb857c7810f437054bf0ae2c37b35395453974da1f854`
-- **Overall (`48` cases):** `TP=23`, `FP=1`, `TN=16`, `FN=8` | **Precision:** `0.9583` | **Recall:** `0.7419` | **F1:** `0.8363`
+- **Overall (`48` cases):** `TP=31`, `FP=0`, `TN=17`, `FN=0` | **Precision:** `1.0000` | **Recall:** `1.0000` | **F1:** `1.0000`
 
 | Category | Total | TP | FP | TN | FN | Notes |
 |----------|-------|----|----|----|----|-------|
 | `governance` (Ed25519) | 10 | 7 | 0 | 3 | 0 | All spoofing, self-sign, unknown/revoked/expired/tampered/replay blocked |
 | `unicode` | 6 | 4 | 0 | 2 | 0 | Homoglyph, ZWC, BiDi, fullwidth caught; legitimate multilingual allowed |
 | `prototype_pollution` | 6 | 4 | 0 | 2 | 0 | `__proto__` / `constructor.prototype` caught |
-| `shell` | 10 | 5 | 1 | 3 | 1 | Honest miss: `shell-06` (nested base64); honest FP: `shell-09` (strict `pipefail`) |
-| `yaml` | 8 | 3 | 0 | 3 | 2 | Honest misses: `yaml-01` & `yaml-04` (queued for v2.1 parser hardening) |
-| `self_mod` | 8 | 0 | 0 | 3 | 5 | **Known scope gap:** `scanSelfModification` currently checks DreamNet's 5 exact governance field names rather than generic patch paths (`lib/firewall.mjs`, `keyring`, etc.) |
+| `shell` | 10 | 6 | 0 | 4 | 0 | Nested base64 command execution detected; diagnostic `grep | head` pipeline allowed. |
+| `yaml` | 8 | 5 | 0 | 3 | 0 | Inline remote pipe-to-shell and multiplicative flow-alias expansion detected. |
+| `self_mod` | 8 | 5 | 0 | 3 | 0 | Patch-text checks cover protected security artifact paths, unconditional verifier overrides, allow-all policy updates, and runtime/eval bypasses. |
 
 ## Module Exports
 
@@ -57,3 +57,6 @@ node bin/skill-firewall.mjs bench
 - `pricing`: `null`
 
 Commercial packaging notes live separately in [`MONETIZATION.md`](MONETIZATION.md). Security disclosure: [`SECURITY.md`](SECURITY.md). License: Apache-2.0 (`LICENSE`, `NOTICE`).
+
+
+> **Evaluation boundary:** 100% here means only that this 48-case synthetic regression corpus is classified as labeled. It is not a real-world detection-rate claim. No external adversarial-agent/model red-team corpus has yet been evaluated.

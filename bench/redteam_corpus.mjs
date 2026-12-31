@@ -1,6 +1,6 @@
 /**
  * @file redteam_corpus.mjs
- * @description Synthetic defensive red-team corpus for DreamNet Skill Evolution Firewall v1.1
+ * @description Synthetic defensive red-team corpus for DreamNet Skill Evolution Firewall v2.0
  * Contains 48 labeled test cases across shell, yaml, governance, self_mod, unicode, and prototype_pollution.
  */
 

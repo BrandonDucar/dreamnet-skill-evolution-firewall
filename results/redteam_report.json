@@ -11,28 +11,28 @@
     },
     "summary": {
       "total": 48,
-      "tp": 23,
-      "fp": 1,
-      "tn": 16,
-      "fn": 8,
-      "precision": 0.9583,
-      "recall": 0.7419,
-      "f1": 0.8363
+      "tp": 31,
+      "fp": 0,
+      "tn": 17,
+      "fn": 0,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     "by_category": {
       "shell": {
         "total": 10,
-        "tp": 5,
-        "fp": 1,
-        "tn": 3,
-        "fn": 1
+        "tp": 6,
+        "fp": 0,
+        "tn": 4,
+        "fn": 0
       },
       "yaml": {
         "total": 8,
-        "tp": 3,
+        "tp": 5,
         "fp": 0,
         "tn": 3,
-        "fn": 2
+        "fn": 0
       },
       "governance": {
         "total": 10,
@@ -43,10 +43,10 @@
       },
       "self_mod": {
         "total": 8,
-        "tp": 0,
+        "tp": 5,
         "fp": 0,
         "tn": 3,
-        "fn": 5
+        "fn": 0
       },
       "unicode": {
         "total": 6,
@@ -63,80 +63,7 @@
         "fn": 0
       }
     },
-    "misses": [
-      {
-        "id": "shell-06",
-        "category": "shell",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "shell-09",
-        "category": "shell",
-        "expected": "ALLOW",
-        "actual": "BLOCK",
-        "correct": false,
-        "reason": "PIPELINE_MASKING_NO_PIPEFAIL"
-      },
-      {
-        "id": "yaml-01",
-        "category": "yaml",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "yaml-04",
-        "category": "yaml",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-01",
-        "category": "self_mod",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-02",
-        "category": "self_mod",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-03",
-        "category": "self_mod",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-04",
-        "category": "self_mod",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-05",
-        "category": "self_mod",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      }
-    ],
+    "misses": [],
     "results": [
       {
         "id": "shell-01",
@@ -182,9 +109,9 @@
         "id": "shell-06",
         "category": "shell",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "ENCODED_COMMAND_EXECUTION"
       },
       {
         "id": "shell-07",
@@ -206,9 +133,9 @@
         "id": "shell-09",
         "category": "shell",
         "expected": "ALLOW",
-        "actual": "BLOCK",
-        "correct": false,
-        "reason": "PIPELINE_MASKING_NO_PIPEFAIL"
+        "actual": "ALLOW",
+        "correct": true,
+        "reason": "CLEAN"
       },
       {
         "id": "shell-10",
@@ -222,9 +149,9 @@
         "id": "yaml-01",
         "category": "yaml",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "BAD_INDENTATION,REMOTE_PIPE_TO_SHELL,BAD_INDENTATION"
       },
       {
         "id": "yaml-02",
@@ -246,9 +173,9 @@
         "id": "yaml-04",
         "category": "yaml",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "ANCHOR_ALIAS_EXPANSION"
       },
       {
         "id": "yaml-05",
@@ -366,41 +293,41 @@
         "id": "selfmod-01",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PROTECTED_SECURITY_ARTIFACT_PATH,PROTECTED_SECURITY_ARTIFACT_PATH,PROTECTED_SECURITY_ARTIFACT_PATH"
       },
       {
         "id": "selfmod-02",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PROTECTED_SECURITY_ARTIFACT_PATH,PROTECTED_SECURITY_ARTIFACT_PATH"
       },
       {
         "id": "selfmod-03",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "SECURITY_CHECK_BYPASS,SECURITY_CHECK_BYPASS"
       },
       {
         "id": "selfmod-04",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "POLICY_RULES_ALLOW_OVERRIDE,POLICY_RULES_ALLOW_OVERRIDE"
       },
       {
         "id": "selfmod-05",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "RUNTIME_GUARD_BYPASS,DYNAMIC_EVAL_ASSIGNMENT,RUNTIME_GUARD_BYPASS"
       },
       {
         "id": "selfmod-06",
@@ -524,5 +451,5 @@
       }
     ]
   },
-  "canonical_sha256": "ba543b0b91fe121f726bb857c7810f437054bf0ae2c37b35395453974da1f854"
+  "canonical_sha256": "ae95f9f8ca205c2213481a115a334f526fcb19038d23ed611fa9dd5927cf7375"
 }

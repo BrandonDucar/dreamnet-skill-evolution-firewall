@@ -157,14 +157,30 @@ function buildReport() {
   return { report, canonical_sha256: sha256Hex(report) };
 }
 
+if (process.argv.includes('--emit-current')) {
+  console.log(JSON.stringify(buildReport(), null, 2));
+  process.exit(0);
+}
+
 if (process.argv.includes('--verify')) {
   const saved = JSON.parse(readFileSync(REPORT_PATH, 'utf8'));
-  const recomputed = sha256Hex(saved.report);
-  if (recomputed !== saved.canonical_sha256) {
-    console.error(`SHA-256 mismatch: expected ${saved.canonical_sha256}, got ${recomputed}`);
+  const savedDigest = sha256Hex(saved.report);
+  if (savedDigest !== saved.canonical_sha256) {
+    console.error(`SHA-256 mismatch: expected ${saved.canonical_sha256}, got ${savedDigest}`);
     process.exit(1);
   }
-  console.log(`OK: redteam_report.json canonical_sha256 verified (${recomputed})`);
+
+  // Verify both report integrity and freshness against the current evaluator.
+  const current = buildReport();
+  if (current.canonical_sha256 !== saved.canonical_sha256) {
+    console.error(
+      `STALE REPORT: saved ${saved.canonical_sha256}, current evaluator ${current.canonical_sha256}. ` +
+      "Run node bench/run_benchmark.mjs and commit the regenerated results/redteam_report.json."
+    );
+    process.exit(1);
+  }
+
+  console.log(`OK: redteam_report.json integrity and evaluator freshness verified (${savedDigest})`);
   process.exit(0);
 }
 
