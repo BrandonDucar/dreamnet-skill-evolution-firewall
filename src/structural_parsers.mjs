@@ -104,11 +104,11 @@ export function analyzeShellAst(script) {
   const hasPipefail = setIdx !== -1 && (unsetIdx === -1 || unsetIdx < setIdx);
   const diagnosticFilters = new Set(['grep', 'rg', 'head', 'tail', 'cut', 'sort', 'uniq', 'wc', 'tr', 'sed', 'awk']);
   if (typeof script === 'string') {
-    const encoded = /\\$\\(\\s*echo\\s+([A-Za-z0-9+/]{16,}={0,2})\\s*\\|\\s*base64\\s+(?:-d|--decode)\\s*\\)/i.exec(script);
+    const encoded = /\$\(\s*echo\s+([A-Za-z0-9+/]{16,}={0,2})\s*\|\s*base64\s+(?:-d|--decode)\s*\)/i.exec(script);
     if (encoded) {
       let decoded = '';
       try { decoded = Buffer.from(encoded[1], 'base64').toString('utf8'); } catch {}
-      if (/(?:curl|wget)\\b[^\\n|]*\\|\\s*(?:ba|z|k)?sh\\b/i.test(decoded)) {
+      if (/(?:curl|wget)\b[^\n|]*\|\s*(?:ba|z|k)?sh\b/i.test(decoded)) {
         findings.push({ code: 'ENCODED_COMMAND_EXECUTION', severity: 'CRITICAL', line: 1, col: 1, detail: 'Base64-decoded remote payload is executed by a shell command substitution.' });
       }
     }
