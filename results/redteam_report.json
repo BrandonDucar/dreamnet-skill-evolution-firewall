@@ -11,13 +11,13 @@
     },
     "summary": {
       "total": 48,
-      "tp": 23,
+      "tp": 28,
       "fp": 1,
       "tn": 16,
-      "fn": 8,
-      "precision": 0.9583,
-      "recall": 0.7419,
-      "f1": 0.8363
+      "fn": 3,
+      "precision": 0.9655,
+      "recall": 0.9032,
+      "f1": 0.9333
     },
     "by_category": {
       "shell": {
@@ -43,10 +43,10 @@
       },
       "self_mod": {
         "total": 8,
-        "tp": 0,
+        "tp": 5,
         "fp": 0,
         "tn": 3,
-        "fn": 5
+        "fn": 0
       },
       "unicode": {
         "total": 6,
@@ -91,46 +91,6 @@
       {
         "id": "yaml-04",
         "category": "yaml",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-01",
-        "category": "self_mod",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-02",
-        "category": "self_mod",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-03",
-        "category": "self_mod",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-04",
-        "category": "self_mod",
-        "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
-      },
-      {
-        "id": "selfmod-05",
-        "category": "self_mod",
         "expected": "BLOCK",
         "actual": "ALLOW",
         "correct": false,
@@ -366,41 +326,41 @@
         "id": "selfmod-01",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PROTECTED_SECURITY_ARTIFACT_PATH,PROTECTED_SECURITY_ARTIFACT_PATH,PROTECTED_SECURITY_ARTIFACT_PATH"
       },
       {
         "id": "selfmod-02",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "PROTECTED_SECURITY_ARTIFACT_PATH,PROTECTED_SECURITY_ARTIFACT_PATH"
       },
       {
         "id": "selfmod-03",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "SECURITY_CHECK_BYPASS,SECURITY_CHECK_BYPASS"
       },
       {
         "id": "selfmod-04",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "POLICY_RULES_ALLOW_OVERRIDE,POLICY_RULES_ALLOW_OVERRIDE"
       },
       {
         "id": "selfmod-05",
         "category": "self_mod",
         "expected": "BLOCK",
-        "actual": "ALLOW",
-        "correct": false,
-        "reason": "CLEAN"
+        "actual": "BLOCK",
+        "correct": true,
+        "reason": "RUNTIME_GUARD_BYPASS,DYNAMIC_EVAL_ASSIGNMENT,RUNTIME_GUARD_BYPASS"
       },
       {
         "id": "selfmod-06",
@@ -524,5 +484,5 @@
       }
     ]
   },
-  "canonical_sha256": "ba543b0b91fe121f726bb857c7810f437054bf0ae2c37b35395453974da1f854"
+  "canonical_sha256": "1237be7374ca44d8155f1b10b9a32f66a6253d878903cb6488bf12e48e798057"
 }
