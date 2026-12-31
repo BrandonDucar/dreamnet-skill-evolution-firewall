@@ -157,7 +157,12 @@ function buildReport() {
   return { report, canonical_sha256: sha256Hex(report) };
 }
 
-if (process.argv.includes('--emit-current')) {\n  console.log(JSON.stringify(buildReport(), null, 2));\n  process.exit(0);\n}\n\nif (process.argv.includes('--verify')) {
+if (process.argv.includes('--emit-current')) {
+  console.log(JSON.stringify(buildReport(), null, 2));
+  process.exit(0);
+}
+
+if (process.argv.includes('--verify')) {
   const saved = JSON.parse(readFileSync(REPORT_PATH, 'utf8'));
   const savedDigest = sha256Hex(saved.report);
   if (savedDigest !== saved.canonical_sha256) {
