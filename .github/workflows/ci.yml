@@ -27,4 +27,5 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - run: npm test
-      - run: node bench/run_benchmark.mjs --emit-current\n      - run: node bench/run_benchmark.mjs --verify
+      - run: node bench/run_benchmark.mjs --emit-current
+      - run: node bench/run_benchmark.mjs --verify
