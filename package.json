@@ -1,0 +1,30 @@
+{
+  "name": "dreamnet-skill-evolution-firewall",
+  "version": "1.0.0",
+  "description": "Zero-dependency governed skill-evolution firewall and recursive artifact integrity scanner enforcing dissimilar-model-family grading, sealed blind-exam gates, and fail-closed self-modification protection.",
+  "type": "module",
+  "main": "./src/skill_evolution_firewall.mjs",
+  "exports": {
+    ".": "./src/skill_evolution_firewall.mjs",
+    "./firewall": "./src/skill_evolution_firewall.mjs",
+    "./integrity": "./src/recursive_artifact_integrity.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "Apache-2.0",
+  "author": "Brandon Ducar (Sole Proprietor)",
+  "homepage": "https://dreamnet.ink",
+  "keywords": [
+    "skill-evolution",
+    "ai-governance",
+    "self-modification-firewall",
+    "blind-exam",
+    "artifact-integrity",
+    "pipefail",
+    "dreamnet"
+  ]
+}
