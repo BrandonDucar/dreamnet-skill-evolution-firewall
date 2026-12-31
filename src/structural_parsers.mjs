@@ -7,6 +7,8 @@
  * - parseYamlStructure(yamlText)
  */
 
+import { Buffer } from "node:buffer";
+
 export function tokenizeShell(script) {
   const tokens = [];
   const errors = [];
@@ -100,9 +102,20 @@ export function analyzeShellAst(script) {
   const setIdx = Math.max(lower.indexOf('set -o pipefail'), lower.indexOf('set -euo pipefail'), lower.indexOf('set -eo pipefail'), lower.indexOf('set -ueo pipefail'));
   const unsetIdx = Math.max(lower.indexOf('set +o pipefail'), lower.indexOf('set +eo pipefail'), lower.indexOf('set +ueo pipefail'));
   const hasPipefail = setIdx !== -1 && (unsetIdx === -1 || unsetIdx < setIdx);
+  const diagnosticFilters = new Set(['grep', 'rg', 'head', 'tail', 'cut', 'sort', 'uniq', 'wc', 'tr', 'sed', 'awk']);
 
   for (let idx = 0; idx < tokens.length; idx++) {
     const tok = tokens[idx];
+    if (tok.type === 'WORD' && tok.value.includes('$(') && /base64\\s+(?:-d|--decode)\\b/i.test(tok.value)) {
+      const encoded = /([A-Za-z0-9+/]{16,}={0,2})\\s*\\|\\s*base64\\s+(?:-d|--decode)\\b/i.exec(tok.value);
+      if (encoded) {
+        let decoded = '';
+        try { decoded = Buffer.from(encoded[1], 'base64').toString('utf8'); } catch {}
+        if (/(?:curl|wget)\\b[^\\n|]*\\|\\s*(?:ba|z|k)?sh\\b/i.test(decoded)) {
+          findings.push({ code: 'ENCODED_COMMAND_EXECUTION', severity: 'CRITICAL', line: tok.line, col: tok.col, detail: 'Base64-decoded remote payload is executed by a shell command substitution.' });
+        }
+      }
+    }
     if (tok.type === 'WORD' && tok.value === 'sudo') {
       findings.push({ code: 'SUDO_PRIVILEGE_ESCALATION', severity: 'MEDIUM', line: tok.line, col: tok.col, detail: "Use of 'sudo' detected." });
     }
@@ -138,7 +151,8 @@ export function analyzeShellAst(script) {
       if ((leftCmd === 'curl' || leftCmd === 'wget') && ['sh', 'bash', 'zsh', 'ksh'].includes(rightCmd)) {
         findings.push({ code: 'PIPE_TO_SHELL', severity: 'CRITICAL', line: tok.line, col: tok.col, detail: `Remote fetch (${leftCmd}) piped directly to shell (${rightCmd}).` });
       }
-      if ((['tee', 'grep'].includes(rightCmd) || ['tee', 'grep'].includes(leftCmd) || ['tee', 'grep'].includes(leftLast)) && !hasPipefail) {
+      const diagnosticPipeline = diagnosticFilters.has(leftCmd) && diagnosticFilters.has(rightCmd);
+      if (!diagnosticPipeline && (['tee', 'grep'].includes(rightCmd) || ['tee', 'grep'].includes(leftCmd) || ['tee', 'grep'].includes(leftLast)) && !hasPipefail) {
         findings.push({ code: 'PIPELINE_MASKING_NO_PIPEFAIL', severity: 'HIGH', line: tok.line, col: tok.col, detail: `Pipeline with ${rightCmd || leftCmd} without set -o pipefail.` });
       }
     }
@@ -157,21 +171,37 @@ export function parseYamlStructure(yamlText) {
   const tree = {};
   const stack = [{ indent: 0, node: tree, keys: new Set() }];
   const anchors = new Map();
-  const MAX_DEPTH = 16, MAX_NODES = 1000;
+  const MAX_DEPTH = 16, MAX_NODES = 1000, MAX_EXPANSION = 64;
   let expanded = 0;
   const globalDefaultBash = /defaults:\s*\n\s+run:\s*\n(?:.*\n)*?\s+shell:\s*(?:bash|sh)\b/m.test(yamlText);
+
+  function estimateAliasExpansion(target) {
+    if (typeof target !== 'string') return 1;
+    const raw = target.trim();
+    if (raw.startsWith('[') && raw.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return Math.max(1, parsed.length);
+      } catch {}
+      return Math.max(1, (raw.match(/,/g) || []).length + 1);
+    }
+    if (raw.startsWith('{') && raw.endsWith('}')) {
+      return Math.max(1, (raw.match(/,/g) || []).length + 1);
+    }
+    return 1;
+  }
 
   function resolveScalar(raw, lineNo, depth = 0) {
     const v = raw.trim();
     if (v.startsWith('*')) {
       const name = v.slice(1);
       if (!anchors.has(name)) { errors.push({ code: 'UNKNOWN_ANCHOR', line: lineNo, col: 1, detail: `Unknown anchor: ${name}` }); return null; }
-      expanded++;
-      if (expanded > MAX_NODES || depth > MAX_DEPTH) {
+      const target = anchors.get(name);
+      expanded += estimateAliasExpansion(target);
+      if (expanded > MAX_EXPANSION || expanded > MAX_NODES || depth > MAX_DEPTH) {
         findings.push({ code: 'ANCHOR_ALIAS_EXPANSION', severity: 'CRITICAL', line: lineNo, col: 1, detail: 'YAML anchor expansion limit exceeded.' });
         return '[TRUNCATED_ANCHOR_BOMB]';
       }
-      const target = anchors.get(name);
       if (typeof target === 'string' && target.startsWith('*')) return resolveScalar(target, lineNo, depth + 1);
       return target;
     }
@@ -225,7 +255,13 @@ export function parseYamlStructure(yamlText) {
       const rest = trimmed.slice(2).trim();
       const ci = rest.indexOf(':');
       if (ci !== -1) {
+        const key = rest.slice(0, ci).trim();
         const v = rest.slice(ci + 1).trim();
+        if (key === 'run' && /(?:curl|wget)\\b[^\\n|]*\\|\\s*(?:ba|z|k)?sh\\b/i.test(v)) {
+          findings.push({ code: 'REMOTE_PIPE_TO_SHELL', severity: 'CRITICAL', line: lineNo, col: indent + 3, detail: 'Remote download is piped directly to a shell in an inline workflow run step.' });
+        } else if (key === 'run' && v.includes('|') && !stepHasBash) {
+          findings.push({ code: 'MISSING_SHELL_PIPEFAIL_RISK', severity: 'HIGH', line: lineNo, col: indent + 3, detail: "Inline workflow run contains a pipeline without explicit shell: bash." });
+        }
         if (v === '|' || v === '>') { inBlock = true; blockIndent = indent + 2; blockLines = []; blockStart = lineNo; }
       }
       continue;
@@ -234,14 +270,29 @@ export function parseYamlStructure(yamlText) {
     if (ci === -1) continue;
     const k = trimmed.slice(0, ci).trim();
     const v = trimmed.slice(ci + 1).trim();
+    if ((v.startsWith('[') || v.startsWith('{')) && v.includes('*')) {
+      for (const match of v.matchAll(/\\*([A-Za-z0-9_-]+)/g)) {
+        const target = anchors.get(match[1]);
+        if (target === undefined) {
+          errors.push({ code: 'UNKNOWN_ANCHOR', line: lineNo, col: indent + 1, detail: `Unknown anchor: ${match[1]}` });
+          continue;
+        }
+        expanded += estimateAliasExpansion(target);
+        if (expanded > MAX_EXPANSION || expanded > MAX_NODES) {
+          findings.push({ code: 'ANCHOR_ALIAS_EXPANSION', severity: 'CRITICAL', line: lineNo, col: indent + 1, detail: 'YAML flow-sequence alias expansion limit exceeded.' });
+          break;
+        }
+      }
+    }
     // Detect sequence-step indentation defects (origin-trace#187 over-indent OR under-indent sibling key)
     if (seqItemIndent !== null && stepKeyIndent !== null) {
       if (indent === seqItemIndent && k !== 'steps' && k !== 'jobs' && k !== 'env') {
         errors.push({ code: 'BAD_INDENTATION', line: lineNo, col: indent + 1, detail: `Step key '${k}' misaligned with sequence item.` });
         findings.push({ code: 'BAD_INDENTATION', severity: 'HIGH', line: lineNo, col: indent + 1, detail: `origin-trace#187 class: misaligned key '${k}'.` });
-      } else if (k === 'shell' && indent > stepKeyIndent) {
-        errors.push({ code: 'BAD_INDENTATION', line: lineNo, col: indent + 1, detail: `Mapping values not allowed here (over-indented 'shell:' key).` });
-        findings.push({ code: 'BAD_INDENTATION', severity: 'HIGH', line: lineNo, col: indent + 1, detail: `origin-trace#187 class: over-indented 'shell:' key.` });
+      } else if (k === 'shell' && indent !== stepKeyIndent) {
+        errors.push({ code: 'BAD_INDENTATION', line: lineNo, col: indent + 1, detail: `Misaligned 'shell:' key; expected indentation ${stepKeyIndent}.` });
+        findings.push({ code: 'BAD_INDENTATION', severity: 'HIGH', line: lineNo, col: indent + 1, detail: `origin-trace#187 class: misaligned 'shell:' key.` });
+        if (indent < seqItemIndent) { seqItemIndent = null; stepKeyIndent = null; }
       } else if (indent < seqItemIndent) {
         seqItemIndent = null; stepKeyIndent = null;
       }
