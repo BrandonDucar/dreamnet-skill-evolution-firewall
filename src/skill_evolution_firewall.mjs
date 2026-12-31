@@ -475,7 +475,7 @@ export function scanSelfModification(proposalPayload, basePath = "proposal") {
         inspectPathExpression(node, locPath, findings);
       } else {
         inspectStringContent(node, locPath, findings);
-        if (/(?:^|\\.)(?:diff|patch|patches|unified_diff|patch_text)$/i.test(locPath)) {
+        if (/(?:^|\.)(?:diff|patch|patches|unified_diff|patch_text)$/i.test(locPath)) {
           inspectPatchText(node, locPath, findings);
         }
       }
